@@ -236,15 +236,21 @@ def gui_file(fid: int, request: Request, db: Session = Depends(get_db)) -> HTMLR
 
     The register's ids ride along for the link box to offer, owner only: what it is
     is a list of everything owned, which is not a thing to hand a visitor who cannot
-    link anything anyway."""
+    link anything anyway.
+
+    A ROM image's page shows the words in it, to whoever may see the file: anybody
+    who can download it could read them out of it themselves. And since that is
+    what the file says, an unpublished file's page is kept no more than its
+    download is."""
     row = _seen_or_404(db, fid, request)
     authed = request.state.authed
     [row] = filesdb.with_links(db, [row], request.state.sees_private)
-    return templates.TemplateResponse(
+    response = templates.TemplateResponse(
         request,
         "file.html",
         {
             "f": row,
+            "rom_text": filesdb.rom_text_of(row),
             "assets": _linkable(db) if authed else [],
             "linkerr": request.query_params.get("linkerr", "")[:40] if authed else "",
             "note_max": filesdb.NOTE_MAX,
@@ -255,6 +261,9 @@ def gui_file(fid: int, request: Request, db: Session = Depends(get_db)) -> HTMLR
             ),
         },
     )
+    if not row.public:
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @router.post("/files/{fid}/link", include_in_schema=False)

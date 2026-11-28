@@ -1745,6 +1745,7 @@ you. It says what kind of file it is, how big, when it was added and what it is
 linked to, with a **Download** button — and, for a PDF or a text file, a **View**
 button before it, which opens the file in your browser to read rather than saving
 it ([Reading a PDF](#reading-a-pdf), [Reading a text file](#reading-a-text-file)).
+A ROM image's page shows the words in it too ([The text in a ROM](#the-text-in-a-rom)).
 Everything you can do to a file is done there, and all of it but publishing is
 done nowhere else — publishing is on every list too ([who can see a
 file](#who-can-see-a-file)):
@@ -1762,7 +1763,7 @@ Unlinking never deletes anything. A file linked to nothing is unlinked, and is
 found under **Unlinked** on the `/files` page.
 
 A visitor is shown the same page for a published file, without the controls: what
-the file is, what it is for, and the download.
+the file is, what it is for, the download, and for a ROM the text in it.
 
 ### When another of the same model arrives
 
@@ -1909,6 +1910,37 @@ Either kind:
 
 Who may read one is the download's rule: a visitor gets "not found" at the **View**
 link of a file that is not published.
+
+### The text in a ROM
+
+A ROM image's page has a **Text in it** panel: the words in the ROM, which are
+what somebody looking it up would search for. Its copyright lines and version
+strings, the identification string an AMI or Award BIOS carries (which names its
+chipset and its board's maker), the name a video card's ROM gives its chip. It is
+what the `strings` command prints, with the noise taken out:
+
+- **A run of six or more readable characters, with at least four letters in it.**
+  Shorter runs, and runs of capitals and punctuation with hardly a letter between
+  them, are mostly the bytes of the ROM's code that happen to land on letters.
+- **In the order they come in the ROM, each once.** A gap of several spaces is
+  closed up to one, a line is cut at 160 characters, and the panel stops at 300
+  lines, which is more than any BIOS has words.
+- **A ROM with no words in it says so**: "No text in it."
+
+It is the same text a survey's page shows for a ROM the survey copied
+([ROMs](#roms)), so a BIOS a survey sent and a dump you uploaded yourself read the
+same.
+
+A ROM image is a file drawn as a chip ([what kind of file it is](#what-kind-of-file-it-is))
+that holds the ROM's bytes as they are: one ending `.rom`, or a `.bin` under 4 MiB.
+A ROM saved as hex — `.hex`, `.jed`, `.srec`, `.s19` or `.ihx` — is text already,
+written as the digits of its bytes, and has no panel. Nor has a `.rom` over 4 MiB,
+which is far larger than any ROM chip of the time.
+
+Who may read the text is the file's rule ([who can see a file](#who-can-see-a-file)):
+whoever can see the file sees the words in it, since anybody who can download it
+could read the same words out of it themselves. A visitor is shown neither until
+the file is published, and a ROM a survey sent starts private.
 
 ---
 
@@ -4923,7 +4955,8 @@ starts. On an XT that is F000. A later board's BIOS is bigger, and starts lower
   its chipset and its board's maker), and the name a video card's ROM gives its
   chip. The BIOS's maker, version and date are read from it, and so are the maker
   and the name of a card made from its ROM ([who made it, from its
-  BIOS](#who-made-it-from-its-bios)).
+  BIOS](#who-made-it-from-its-bios)). The same text is on each ROM's own page as a
+  file, for whoever may see the file ([the text in a ROM](#the-text-in-a-rom)).
 
 A BIOS date is written as the BIOS writes it, month first (`10/27/82`), because
 that is how it is known and looked up.

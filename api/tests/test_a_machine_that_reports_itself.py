@@ -13,6 +13,7 @@ what became of them is read back through the API, as anything else is.
 """
 
 import re
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ import pytest
 from app import ramdb, settings
 from app.models import Computer
 from conftest import content, log_out
+from test_files import rom_text
 from survey_reports import (
     ADAPTEC_ROM,
     AGENTS,
@@ -2965,6 +2967,22 @@ class TestROMs:
         )
         (rom,) = made["roms"]
         assert "Award Modular BIOS v4.51PG, An Energy Star Ally" in rom["text"]
+
+    def test_the_same_text_is_on_the_roms_own_page_as_a_file(self, client, computer):
+        made = survey(
+            client,
+            roms=[("BIOS.BIN", BIOS_ROM)],
+            TAG=computer()["asset_id"],
+            ROM1="F000 65536 BIOS.BIN",
+        )
+        (rom,) = made["roms"]
+        shown = re.search(
+            r'<pre class="textfile">(.*?)</pre>', client.get(f"/surveys/{made['id']}").text, re.S
+        )
+        assert rom["file"] and shown
+        assert rom_text(client.get(f"/files/{rom['file']}").text) == (
+            unescape(shown.group(1)).split("\n")
+        )
 
     def test_the_bioss_maker_version_and_date_are_read_from_its_text(self, client, computer, part):
         machine = computer()

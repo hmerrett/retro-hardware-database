@@ -40,7 +40,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 
-from . import entry, filekinds, machines, settings, textfiles
+from . import entry, filekinds, machines, romtext, settings, textfiles
 from .entry import MIB
 from .models import AssetVariant, Computer, FileAsset, Part, Project, StoredFile
 
@@ -516,6 +516,29 @@ def text_of(stored: StoredFile) -> str | None:
     if len(data) > filekinds.TEXT_LIMIT:
         return None
     return textfiles.decode(data)
+
+
+def rom_text_of(stored: StoredFile) -> list[str] | None:
+    """The words in a ROM image, as a survey's page shows them for a ROM it copied
+    (romtext.strings): [] for a ROM with none, and None for a file that is not a ROM
+    image or cannot be read, whose page has no panel for them (MANUAL §11, "The
+    text in a ROM").
+
+    Worked out on each view rather than kept: a ROM of the time is a few hundred KiB,
+    never more than the 4 MiB ceiling here, and one pass of a regular expression,
+    which costs no more than the download a visitor could ask for instead. Read to
+    the ceiling and no further, so a file that has grown on disk past what its row
+    says is not read whole."""
+    if not filekinds.has_rom_text(stored.filename, stored.size):
+        return None
+    try:
+        with path_of(stored).open("rb") as fh:
+            data = fh.read(filekinds.LARGEST_ROM + 1)
+    except OSError:
+        return None
+    if len(data) > filekinds.LARGEST_ROM:
+        return None
+    return romtext.strings(data)
 
 
 def remove(db: Session, stored: StoredFile) -> None:

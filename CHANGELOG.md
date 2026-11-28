@@ -16,6 +16,16 @@ need a hand is written under the release that needs it.
 
 ## Unreleased
 
+**The words in a ROM, on its page.** The page of a ROM image (a `.rom`, or a `.bin`
+under 4 MiB) now has a **Text in it** panel: its copyright lines, its version
+strings, the identification string a BIOS carries. It is what `strings` would print,
+with the noise taken out, and the same text a survey's page already showed for a ROM
+the survey copied, so a dump you uploaded yourself reads the same as one a survey
+sent. Whoever may see the file sees its text, and a visitor sees neither until the
+file is published.
+
+**Upgrading:** nothing to do.
+
 **A busy moment no longer takes the site down.** When a burst of requests used every
 connection to the database, the page that says **Something went wrong** waited for
 one as well, and it waited in the one place where that stops every other request
