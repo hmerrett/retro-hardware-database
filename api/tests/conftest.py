@@ -279,6 +279,9 @@ def a_page_of_everything(client, computer, part, monkeypatch):
             b"```\npgusinit /p240\n```\n",
         ),
         ("README.TXT", b"JP1  1-2  Port 240h\nSee www.vogons.org\n"),
+        # And a ROM, whose page shows the words in it: a panel that scrolls sideways,
+        # so a region the Tab key has to reach and something has to name.
+        ("BIOS.BIN", b"\xea\x5b\xe0\0\xf0Award Modular BIOS v4.51PG\0" + b"\xff" * 256),
     ):
         client.post(
             "/files",
@@ -331,6 +334,7 @@ def a_page_of_everything(client, computer, part, monkeypatch):
         f"/files/{fid}",
         f"/files/{texts['README.md']}/view/README.md",
         f"/files/{texts['README.TXT']}/view/README.TXT",
+        f"/files/{texts['BIOS.BIN']}",
         "/stats",
         # Before GoAccess has written a report: the site's own page, saying so.
         "/traffic",

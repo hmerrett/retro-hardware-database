@@ -1240,3 +1240,77 @@ def test_0052_can_be_downgraded_and_upgraded_again(scratch_db_url):
     with engine.begin() as conn:
         assert _said(conn, ids) == [("RH-BRD2", "PASS")]
     engine.dispose()
+
+
+# --- 0053: a board verified that day is marked Working ---------------------------------
+
+
+def _conditions(conn):
+    """Each thing's condition, by tag."""
+    query = text(
+        "SELECT asset_id, `condition` FROM parts "
+        "UNION ALL SELECT asset_id, `condition` FROM computers"
+    )
+    return dict(conn.execute(query).tuples().all())
+
+
+def _mark(engine, **conditions):
+    """Write each thing's condition, as `RH_BRD1="Faulty"`, before the upgrade runs."""
+    with engine.begin() as conn:
+        for tag, said in conditions.items():
+            for table in ("parts", "computers"):
+                conn.execute(
+                    text(f"UPDATE {table} SET `condition` = :c WHERE asset_id = :t"),
+                    {"c": said, "t": tag.replace("_", "-")},
+                )
+
+
+def test_0053_marks_every_board_verified_that_day_working(scratch_db_url):
+    """From the surveys themselves, by ADR-0057's rule: whatever carries Verified, from
+    any condition below Working. A board whose newest deciding survey failed is not
+    verified, and is left."""
+    engine, _ = _surveys_taken(
+        scratch_db_url,
+        [
+            ("RH-MACH", BOARD_PASSED, [_board_finding("part", "RH-BRD1")]),
+            ("RH-BRD2", BOARD_PASSED, [_board_finding("part", "RH-BRD2")]),
+            ("RH-BRD2", BOARD_PASSED | {"TEST_RAM": "FAIL"}, [_board_finding("part", "RH-BRD2")]),
+            ("RH-MACH", BOARD_PASSED, [_board_finding("machine")]),
+        ],
+    )
+    _mark(engine, RH_BRD1="Faulty", RH_BRD2="For parts/repair", RH_MACH="Untested")
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn) == {
+            "RH-BRD1": "Working",  # the board fitted in the machine, verified
+            "RH-BRD2": "For parts/repair",  # its newest deciding survey failed its RAM
+            "RH-MACH": "Working",  # a machine whose board is part of its own record
+        }
+    engine.dispose()
+
+
+@pytest.mark.parametrize("kept", ["Restored", "Working", "Mint"])
+def test_0053_leaves_restored_working_and_a_word_outside_the_list(scratch_db_url, kept):
+    engine, _ = _surveys_taken(
+        scratch_db_url, [("RH-MACH", BOARD_PASSED, [_board_finding("part", "RH-BRD1")])]
+    )
+    _mark(engine, RH_BRD1=kept)
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-BRD1"] == kept
+    engine.dispose()
+
+
+def test_0053_can_be_downgraded_and_upgraded_again(scratch_db_url):
+    """Down, the conditions it raised are left: what they were is kept nowhere."""
+    engine, _ = _surveys_taken(
+        scratch_db_url, [("RH-MACH", BOARD_PASSED, [_board_finding("part", "RH-BRD1")])]
+    )
+    _mark(engine, RH_BRD1="Faulty")
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    down = _alembic(scratch_db_url, "downgrade", "0052_clock_battery_left_out")
+    assert down.returncode == 0, f"downgrade from 0053 failed:\n{down.stderr}"
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-BRD1"] == "Working"
+    engine.dispose()

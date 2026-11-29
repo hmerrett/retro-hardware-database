@@ -81,6 +81,18 @@
 {% endcall %}
 {% endif %}
 
+{# The words in a ROM image, as a survey's page shows them for a ROM it copied
+   (romtext.strings). None is a file that is not one, and has no panel. A line can be
+   wider than a phone, so the box scrolls sideways, which makes it a region the Tab
+   key has to reach and a screen reader has to be told the name of. Escaped by the
+   template like anything else: the words are whatever the bytes happened to say. #}
+{% if rom_text is not none %}
+{% call PN.panel('Text in it', rom_text | length or '') %}
+  {% if rom_text %}<pre class="textfile" tabindex="0" role="region" aria-label="Text in {{ f.filename }}">{{ rom_text | join('\n') }}</pre>
+  {% else %}<p class="muted">No text in it.</p>{% endif %}
+{% endcall %}
+{% endif %}
+
 {% if owner %}
 <form class="mt-6" method="post" action="/files/{{ f.id }}/delete"
       data-confirm="Delete {{ f.filename }}? It goes from everything it is linked to.">

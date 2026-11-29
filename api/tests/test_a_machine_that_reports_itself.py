@@ -13,6 +13,7 @@ what became of them is read back through the API, as anything else is.
 """
 
 import re
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ import pytest
 from app import ramdb, settings
 from app.models import Computer
 from conftest import content, log_out
+from test_files import rom_text
 from survey_reports import (
     ADAPTEC_ROM,
     AGENTS,
@@ -2740,7 +2742,8 @@ class TestVerifiedFromTheBoardsTests:
         ]
 
     def test_a_board_in_a_machine_has_a_line_of_its_own(self, client, computer, part):
-        machine, tag = in_a_machine(computer, part)
+        machine = computer()["asset_id"]
+        tag = board(part, computer_id=machine, condition="Working")
         survey(client, TAG=machine, taken="2026-11-01T09:30:00", **BOARD_PASSED)
         survey(client, TAG=machine, taken="2026-11-02T09:30:00", **BOARD_PASSED)
         survey(client, TAG=machine, taken="2026-11-03T09:30:00", **BOARD_FAILED)
@@ -2775,6 +2778,133 @@ class TestVerifiedFromTheBoardsTests:
         r = send(client, report(TAG=tag, **keys))
         assert r.status_code == 200, r.text
         assert said.format(tag) in r.json()["receipt"].split("\r\n")
+
+
+# The conditions below Working, which a survey that verifies a board raises (ADR-0057).
+BELOW_WORKING = ["", "Untested", "Partially working", "Faulty", "For parts/repair"]
+# A board's tests all passed, and the floppy drive plugged into it failed.
+FLOPPY_FAILED = BOARD_PASSED | {"RESULT": "FAIL", "TEST_FDC": "FAIL"}
+
+
+def condition(client, tag: str, kind: str = "parts") -> str:
+    return get(client, kind, tag)["condition"]
+
+
+def mark(client, tag: str, said: str, kind: str = "parts") -> None:
+    """Write a condition on a thing, as editing it does."""
+    r = client.patch(f"/api/{kind}/{tag}", json={"condition": said})
+    assert r.status_code == 200, r.text
+
+
+class TestAVerifiedBoardIsWorking:
+    """A survey that verifies a board marks it Working when its condition is below
+    that, and never takes Restored away (MANUAL §23, "Verified, from the board's
+    tests"; ADR-0057)."""
+
+    @pytest.mark.parametrize("was", BELOW_WORKING)
+    def test_a_survey_that_verifies_a_board_marks_it_working(self, client, part, was):
+        tag = board(part, condition=was)
+        survey(client, TAG=tag, **FLOPPY_FAILED)
+        assert condition(client, tag) == "Working"
+
+    @pytest.mark.parametrize("was", BELOW_WORKING)
+    def test_so_does_one_that_verifies_the_board_in_a_machine(self, client, computer, part, was):
+        machine = computer()["asset_id"]
+        tag = board(part, computer_id=machine, condition=was)
+        survey(client, TAG=machine, **BOARD_PASSED)
+        assert condition(client, tag) == "Working"
+
+    @pytest.mark.parametrize("kept", ["Restored", "Working", "Mint"])
+    def test_restored_working_and_a_word_outside_the_list_are_left(self, client, part, kept):
+        """Restored says more than Working does; a word typed before the list existed is
+        somebody's, and nothing ranks it."""
+        tag = board(part, condition=kept)
+        survey(client, TAG=tag, **BOARD_PASSED)
+        assert condition(client, tag) == kept
+
+    def test_every_survey_that_verifies_it_does_it(self, client, part):
+        """Not only the one that first verified it: somebody may have written Faulty on
+        it in between."""
+        tag = board(part)
+        survey(client, TAG=tag, taken="2026-11-01T09:30:00", **BOARD_PASSED)
+        mark(client, tag, "Faulty")
+        survey(client, TAG=tag, taken="2026-11-02T09:30:00", **BOARD_PASSED)
+        assert condition(client, tag) == "Working"
+
+    def test_a_survey_filed_late_marks_nothing(self, client, part):
+        """Older than the newest survey that decided, it verifies nothing."""
+        tag = board(part, condition="Faulty")
+        late = survey(client, taken="2026-11-01T09:30:00", **BOARD_PASSED)
+        survey(client, TAG=tag, taken="2026-11-02T09:30:00", **BOARD_FAILED)
+        file_it(client, late, tag)
+        assert condition(client, tag) == "Faulty"
+
+    def test_a_survey_that_does_not_verify_it_marks_nothing(self, client, part):
+        tag = board(part, condition="Faulty")
+        survey(client, TAG=tag, **BOARD_PASSED | {"TEST_PIC": "SKIP"})
+        assert condition(client, tag) == "Faulty"
+
+    def test_the_computer_it_is_fitted_in_keeps_its_own_rule(self, client, computer, part):
+        """A machine whose floppy drive failed is not working because its board is."""
+        machine = computer(condition="Faulty")["asset_id"]
+        tag = board(part, computer_id=machine, condition="Faulty")
+        survey(client, TAG=machine, **FLOPPY_FAILED)
+        assert condition(client, tag) == "Working"
+        assert condition(client, machine, "computers") == "Faulty"
+
+    def test_a_machine_whose_board_is_part_of_its_record_is_marked(self, client, computer):
+        """An IBM 5150 carries Verified itself, so it is what is marked."""
+        machine = computer(machine={"model_key": "ibm-5150"}, condition="Faulty")["asset_id"]
+        survey(client, TAG=machine, BIOSDATE="10/27/82", **FLOPPY_FAILED)
+        assert condition(client, machine, "computers") == "Working"
+
+    def test_giving_a_surveys_motherboard_later_marks_the_board_given(self, client, computer, part):
+        tag = board(part, condition="Faulty")
+        made = survey(client, TAG=computer()["asset_id"], **BOARDISH | BOARD_PASSED)
+        assert condition(client, tag) == "Faulty"
+        assert answer(client, made, "BOARD", "link", tag=tag).status_code == 303
+        assert condition(client, tag) == "Working"
+
+    def test_a_later_failure_leaves_the_condition(self, client, part):
+        """It takes Verified away, and a survey never writes Faulty."""
+        tag = board(part, condition="Faulty")
+        survey(client, TAG=tag, taken="2026-11-01T09:30:00", **BOARD_PASSED)
+        survey(client, TAG=tag, taken="2026-11-02T09:30:00", **BOARD_FAILED)
+        assert verified(client, tag) is None
+        assert condition(client, tag) == "Working"
+
+    def test_deleting_the_survey_leaves_it(self, client, part):
+        tag = board(part, condition="Faulty")
+        made = survey(client, TAG=tag, **BOARD_PASSED)
+        r = client.post(f"/surveys/{made['id']}/delete", follow_redirects=False)
+        assert r.status_code == 303
+        assert verified(client, tag) is None
+        assert condition(client, tag) == "Working"
+
+    def test_a_board_surveyed_on_its_own_ends_its_line_saying_so(self, client, part):
+        tag = board(part, condition="Faulty")
+        survey(client, TAG=tag, **FLOPPY_FAILED)
+        said = [e["message"] for e in lines(client, tag, "survey")]
+        assert said == ["Surveyed: 1 of 9 tests failed (floppy). Marked Working. Verified."]
+
+    def test_a_board_in_a_machine_says_so_on_its_own_line(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = board(part, computer_id=machine, condition="Faulty")
+        survey(client, TAG=machine, taken="2026-11-01T09:30:00", **BOARD_PASSED)
+        mark(client, tag, "Faulty")
+        survey(client, TAG=machine, taken="2026-11-02T09:30:00", **BOARD_PASSED)
+        said = [(e["message"], e["created_at"][:10]) for e in lines(client, tag, "survey")]
+        assert said == [
+            (f"Marked Working in a survey of {machine}.", "2026-11-02"),
+            (f"Verified in a survey of {machine}. Marked Working.", "2026-11-01"),
+        ]
+
+    def test_a_faulty_board_it_verifies_is_not_pointed_out(self, client, part):
+        """It is no longer a difference: the condition has been changed. A computer
+        recorded Faulty that passes every test still is."""
+        tag = board(part, condition="Faulty")
+        made = survey(client, TAG=tag, **BOARD_PASSED)
+        assert not [d for d in made["differs"] if d["field"] == "condition"]
 
 
 # --- ROMs ------------------------------------------------------------------------------
@@ -2965,6 +3095,22 @@ class TestROMs:
         )
         (rom,) = made["roms"]
         assert "Award Modular BIOS v4.51PG, An Energy Star Ally" in rom["text"]
+
+    def test_the_same_text_is_on_the_roms_own_page_as_a_file(self, client, computer):
+        made = survey(
+            client,
+            roms=[("BIOS.BIN", BIOS_ROM)],
+            TAG=computer()["asset_id"],
+            ROM1="F000 65536 BIOS.BIN",
+        )
+        (rom,) = made["roms"]
+        shown = re.search(
+            r'<pre class="textfile">(.*?)</pre>', client.get(f"/surveys/{made['id']}").text, re.S
+        )
+        assert rom["file"] and shown
+        assert rom_text(client.get(f"/files/{rom['file']}").text) == (
+            unescape(shown.group(1)).split("\n")
+        )
 
     def test_the_bioss_maker_version_and_date_are_read_from_its_text(self, client, computer, part):
         machine = computer()

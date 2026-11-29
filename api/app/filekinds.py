@@ -113,7 +113,13 @@ _LARGEST_FLOPPY = 3 * 1024 * 1024
 # A .bin is a ROM dump or a CD image, and only the size tells them apart: the
 # largest ROM chip anyone will have read is well under this, and a CD image well
 # over it.
-_LARGEST_ROM = 4 * 1024 * 1024
+LARGEST_ROM = 4 * 1024 * 1024
+
+# A ROM written out as text rather than as its bytes: Intel HEX, Motorola
+# S-records, a JEDEC fuse map. Drawn as a chip, since that is what it is a copy of,
+# but every character in it is a hex digit or a record mark, so `strings` would
+# hand the whole file back as its words.
+HEX_ROMS = frozenset({"hex", "jed", "srec", "s19", "ihx"})
 
 
 # What each drawing is called in a sentence, for the line under a file's name on
@@ -192,9 +198,22 @@ def of(filename: str | None, size: int | None) -> What:
     elif ext == "adf":
         drawing, said = "floppy35", _AMIGA.get(n, said)
     elif ext == "bin":
-        drawing = "rom" if n < _LARGEST_ROM else "cd"
+        drawing = "rom" if n < LARGEST_ROM else "cd"
     else:
         drawing = _EXTENSIONS.get(ext, "other")
     shown = reading(filename)
     viewable = shown == "pdf" or (bool(shown) and n <= TEXT_LIMIT)
     return What(drawing, DRAWINGS[drawing], said, ext, NOUNS[drawing], viewable)
+
+
+def has_rom_text(filename: str | None, size: int | None) -> bool:
+    """Whether a file's page shows the words in it (MANUAL §11, "The text in a ROM"):
+    a ROM image holding the ROM's bytes as they are, which is a file drawn as a chip
+    and not written out as hex, and no bigger than a ROM chip of the time. A .rom
+    has no ceiling of its own on how it is drawn, and its words are read off disk on
+    every view of its page, so the ceiling is here."""
+    return (
+        of(filename, size).drawing == "rom"
+        and extension(filename) not in HEX_ROMS
+        and int(size or 0) <= LARGEST_ROM
+    )

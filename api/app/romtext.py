@@ -5,7 +5,9 @@ card's ROM calls the card.
 A ROM is code and data with words in it: a copyright line, a version, the name a video
 BIOS gives its chip, the identification string an AMI or Award BIOS carries. Those
 words are what somebody looking a BIOS up would search for, so a survey's page shows
-them all, and the few the register recognises are read for the record.
+them all, and so does a ROM image's own page as a file (MANUAL §11, "The text in a
+ROM"), one function for both so the two never disagree. The few the register
+recognises are read for the record.
 """
 
 import re

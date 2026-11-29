@@ -14,6 +14,7 @@ pressing it is what a reader does.
 """
 
 import re
+from html import unescape
 from html.parser import HTMLParser
 
 import pytest
@@ -1047,6 +1048,131 @@ class TestReadingATextFile:
         assert r.headers["cache-control"] == "private, no-store"
         publish(client, fid)
         assert client.get(f"/files/{fid}/view/README.md").headers["cache-control"] == "no-cache"
+
+
+# A BIOS as it comes off the chip: code, with the words it prints between.
+ROM = (
+    b"\xea\x5b\xe0\x00\xf0"
+    + bytes(range(0x80, 0x100))
+    + b"Award Modular BIOS v4.51PG, An Energy Star Ally\0"
+    + b"\x90" * 40
+    + b"Copyright (C) 1984-98, Award Software, Inc.\0"
+    + b"\xff" * 300
+    + b"08/22/96-i430VX-2A59GA2BC-00\0"
+)
+MIB = 1024 * 1024
+
+
+def rom_text(html):
+    """The lines in a file page's Text in it panel: [] for a panel with no text in
+    it, and None for a page without the panel."""
+    found = re.search(r"<h3>Text in it</h3>.*?</section>", html, re.S)
+    if found is None:
+        return None
+    pre = re.search(r"<pre\b[^>]*>(.*?)</pre>", found.group(0), re.S)
+    return [] if pre is None else unescape(pre.group(1)).split("\n")
+
+
+def rom_page(client, part, name="BIOS.BIN", body=ROM):
+    """Upload a file to a card and open its page: (its id, the page)."""
+    upload(client, name, body=body, aid=card(part))
+    fid = newest(client)
+    return fid, client.get(f"/files/{fid}").text
+
+
+class TestTheTextInARom:
+    """Section 11, "The text in a ROM": a ROM image's page shows the words in it, as
+    `strings` prints them with the noise taken out, to whoever may see the file."""
+
+    def test_a_rom_images_page_shows_the_words_in_it(self, client, part):
+        assert rom_text(rom_page(client, part)[1]) == [
+            "Award Modular BIOS v4.51PG, An Energy Star Ally",
+            "Copyright (C) 1984-98, Award Software, Inc.",
+            "08/22/96-i430VX-2A59GA2BC-00",
+        ]
+
+    @pytest.mark.parametrize("name", ["BIOS.BIN", "27C256.ROM", "et4000.rom"])
+    def test_a_rom_image_ends_rom_or_is_a_bin_under_4_mib(self, client, part, name):
+        assert rom_text(rom_page(client, part, name)[1])
+
+    def test_a_short_run_or_one_with_hardly_a_letter_in_it_is_left_out(self, client, part):
+        """Six readable characters at the least, and four letters among them."""
+        body = b"\0".join([b"ABCDE", b"$%&()*+,-./12", b"AB-12-C3-34", b"Phoenix", b""])
+        assert rom_text(rom_page(client, part, body=body)[1]) == ["Phoenix"]
+
+    def test_each_line_once_in_the_order_it_comes(self, client, part):
+        body = b"\0".join(
+            [b"Press DEL to enter SETUP", b"Memory Test :", b"Press DEL to enter SETUP"]
+        )
+        assert rom_text(rom_page(client, part, body=body + b"\0")[1]) == [
+            "Press DEL to enter SETUP",
+            "Memory Test :",
+        ]
+
+    def test_a_gap_of_several_spaces_is_closed_up_to_one(self, client, part):
+        body = b"\0Award      Software\0"
+        assert rom_text(rom_page(client, part, body=body)[1]) == ["Award Software"]
+
+    def test_a_line_is_cut_at_160_characters(self, client, part):
+        (line,) = rom_text(rom_page(client, part, body=b"\0" + b"Copyright " * 30 + b"\0")[1])
+        assert len(line) == 160 and line.startswith("Copyright Copyright")
+
+    def test_the_panel_stops_at_300_lines(self, client, part):
+        body = b"\0".join(f"Message number {n:04d}".encode() for n in range(400)) + b"\0"
+        lines = rom_text(rom_page(client, part, body=body)[1])
+        assert len(lines) == 300 and lines[-1] == "Message number 0299"
+
+    def test_a_rom_with_no_words_in_it_says_so(self, client, part):
+        page = rom_page(client, part, body=b"\x55\xaa" + b"\xff" * 32_768)[1]
+        assert rom_text(page) == []
+        assert "No text in it." in main_of(page)
+
+    @pytest.mark.parametrize(
+        "name", ["GAL16V8.JED", "monitor.hex", "eprom.srec", "u5.s19", "u6.ihx"]
+    )
+    def test_a_rom_saved_as_hex_has_no_panel(self, client, part, name):
+        """It is text already, written as the digits of its bytes."""
+        body = b":10010000214601360121470136007EFE09D2190140\n:00000001FF\n"
+        assert rom_text(rom_page(client, part, name, body)[1]) is None
+
+    def test_a_bin_of_4_mib_is_a_cd_image_and_has_no_panel(self, client, part):
+        page = rom_page(client, part, "disc.bin", ROM + b"\0" * (4 * MIB - len(ROM)))[1]
+        assert "CD image" in page and rom_text(page) is None
+
+    def test_a_rom_over_4_mib_has_no_panel(self, client, part):
+        exactly = ROM + b"\0" * (4 * MIB - len(ROM))
+        assert rom_text(rom_page(client, part, "flash.rom", exactly)[1])
+        assert rom_text(rom_page(client, part, "huge.rom", exactly + b"\0")[1]) is None
+
+    def test_a_file_that_is_not_a_rom_has_no_panel(self, client, part):
+        assert rom_text(rom_page(client, part, "tvga.zip")[1]) is None
+
+    def test_what_a_rom_says_is_shown_as_words_and_never_obeyed(self, client, part):
+        page = rom_page(client, part, body=b"\0<script>alert('BIOS')</script>\0")[1]
+        assert "<script>alert" not in page
+        assert rom_text(page) == ["<script>alert('BIOS')</script>"]
+
+    def test_a_visitor_reads_the_text_of_a_published_rom(self, client, part):
+        fid = rom_page(client, part)[0]
+        publish(client, fid)
+        visitor(client)
+        assert "Copyright (C) 1984-98, Award Software, Inc." in rom_text(
+            client.get(f"/files/{fid}").text
+        )
+
+    def test_a_visitor_is_shown_neither_until_the_file_is_published(self, client, part):
+        fid = rom_page(client, part)[0]
+        visitor(client)
+        r = client.get(f"/files/{fid}", follow_redirects=False)
+        assert r.status_code == 404 and "Award" not in r.text
+
+    def test_an_unpublished_files_page_is_not_kept(self, client, part):
+        """A ROM's page shows what is in it, so an unpublished file's page is kept no
+        more than its download is. A published one is a page like any other."""
+        fid = rom_page(client, part)[0]
+        assert client.get(f"/files/{fid}").headers["cache-control"] == "private, no-store"
+        publish(client, fid)
+        assert client.get(f"/files/{fid}").headers["cache-control"] == "no-cache"
 
 
 class TestNewFilesArePublic:

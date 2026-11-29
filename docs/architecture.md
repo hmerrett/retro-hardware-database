@@ -247,7 +247,7 @@ deliberately dependency-free, so the rest can import downward without a cycle.
 | `presets.py` | the looks the register ships with, read from the design data — so the page cannot offer one no stylesheet was written for |
 | `typefaces.py` | the ways the three faces can be pointed, read from the same design data — a pairing repoints them and changes nothing else |
 | `accent.py` | the installation's accent: one colour in, the five tokens the page is painted with out, derived for the preset and the mode and served as a stylesheet of its own |
-| `filekinds.py` | what a file is, read from its name and size: the drawing it gets, the list that finds it, the size it is given as, and whether it is read in the browser |
+| `filekinds.py` | what a file is, read from its name and size: the drawing it gets, the list that finds it, the size it is given as, whether it is read in the browser, and whether its page shows the words in a ROM |
 | `textfiles.py` | a text file read as a page of the register: the words in one, and Markdown set as the site's own markup, with nothing in it that runs or is fetched (ADR-0035) |
 | `rail.py` | what the side rail holds besides links: each section's count for this reader, and the owner's last three |
 | `locations.py` | what belongs to a location alone: its kinds, finding one by tag, path or name, what the Location box offers, a path as words, emptying, merging and forgetting one, and its label |
@@ -271,9 +271,9 @@ deliberately dependency-free, so the rest can import downward without a cycle.
 | `enrich.py` | fetching a photo for an item from its reference URL |
 | `labels.py` | what a label says and where on it that goes, for either surface: the two labels as Settings → Labels sets them up, every kind following its label's list, the stock deciding a label's shape, and a crowded label making room before it leaves anything off (ADR-0037, ADR-0039) |
 | `printing.py` | the queue of labels waiting for a printer on somebody else's machine, and what any item's label is read from, for the queue and the label routes alike |
-| `surveys.py` | a machine's report of itself filed against it (ADR-0043): which machine it is, the three answers, filling what is empty and correcting the one memory total an older survey wrote short (ADR-0054), Working from the tests, a board Verified by its own tests (ADR-0055) and the blue check on it and the computer it is in (ADR-0056), its ROMs, its history line, and what it has seen |
+| `surveys.py` | a machine's report of itself filed against it (ADR-0043): which machine it is, the three answers, filling what is empty and correcting the one memory total an older survey wrote short (ADR-0054), Working from the tests, a board Verified by its own tests (ADR-0055), the blue check on it and the computer it is in (ADR-0056) and the board marked Working (ADR-0057), its ROMs, its history line, and what it has seen |
 | `surveyreport.py` | reading a survey report's `[RHDB]` section, and a machine's question before its tests |
-| `romtext.py` | the readable text in a ROM, and what the register makes of it: which BIOS it is, what a card's ROM calls the card |
+| `romtext.py` | the readable text in a ROM, shown on a survey's page and on a ROM image's own page, and what the register makes of it: which BIOS it is, what a card's ROM calls the card |
 | `pciids.py` | names for what a PCI bus reports: the chipsets and cards of the period, and the part each class is filed as |
 | `pnpids.py` | who a Plug and Play ID's three-letter code says made a card or a monitor, and its own name without the maker's word |
 | `edid.py` | what a monitor says it is in the EDID it gave the video card: its maker's code, product, serial number and name |

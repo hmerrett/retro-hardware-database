@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3525 behaviours, from 100 files.*
+*3559 behaviours, from 100 files.*
 
 
 ## A barcode takes the room the words leave
@@ -166,7 +166,7 @@ Regenerate with:
 
 ## A machine that reports itself
 
-*test_a_machine_that_reports_itself.py — 327 behaviours*
+*test_a_machine_that_reports_itself.py — 342 behaviours*
 
 
 **What it takes**
@@ -567,6 +567,30 @@ Regenerate with:
 - the surveys page says how the boards tests went
 - the machine is told
 
+**A verified board is working**
+
+- a survey that verifies a board marks it working
+- so does one that verifies the board in a machine
+- restored working and a word outside the list are left  
+  Restored says more than Working does; a word typed before the list existed is somebody's, and nothing ranks it.
+- every survey that verifies it does it  
+  Not only the one that first verified it: somebody may have written Faulty on it in between.
+- a survey filed late marks nothing  
+  Older than the newest survey that decided, it verifies nothing.
+- a survey that does not verify it marks nothing
+- the computer it is fitted in keeps its own rule  
+  A machine whose floppy drive failed is not working because its board is.
+- a machine whose board is part of its record is marked  
+  An IBM 5150 carries Verified itself, so it is what is marked.
+- giving a surveys motherboard later marks the board given
+- a later failure leaves the condition  
+  It takes Verified away, and a survey never writes Faulty.
+- deleting the survey leaves it
+- a board surveyed on its own ends its line saying so
+- a board in a machine says so on its own line
+- a faulty board it verifies is not pointed out  
+  It is no longer a difference: the condition has been changed.
+
 **RO ms**
 
 - a rom is kept as a private file with a note saying what it is
@@ -587,6 +611,7 @@ Regenerate with:
 - a network boot rom is the cards in the report too  
   Where the machine did not hear which ROM it is (the register was not reached, or an agent from before ROMs went with the question), the report's ROMs say it.
 - the text in each rom is kept with the survey
+- the same text is on the roms own page as a file
 - the bioss maker version and date are read from its text
 - a bios date is written month first  
   As the BIOS writes it, because that is how it is known and looked up.
@@ -2655,7 +2680,7 @@ Regenerate with:
 
 ## Files
 
-*test_files.py — 114 behaviours*
+*test_files.py — 130 behaviours*
 
 
 **Linking one**
@@ -2798,6 +2823,28 @@ Regenerate with:
 - a visitor reads a published one
 - an unpublished one is not kept  
   As its download is not.
+
+**The text in A rom**
+
+- a rom images page shows the words in it
+- a rom image ends rom or is a bin under 4 mib
+- a short run or one with hardly a letter in it is left out  
+  Six readable characters at the least, and four letters among them.
+- each line once in the order it comes
+- a gap of several spaces is closed up to one
+- a line is cut at 160 characters
+- the panel stops at 300 lines
+- a rom with no words in it says so
+- a rom saved as hex has no panel  
+  It is text already, written as the digits of its bytes.
+- a bin of 4 mib is a cd image and has no panel
+- a rom over 4 mib has no panel
+- a file that is not a rom has no panel
+- what a rom says is shown as words and never obeyed
+- a visitor reads the text of a published rom
+- a visitor is shown neither until the file is published
+- an unpublished files page is not kept  
+  A ROM's page shows what is in it, so an unpublished file's page is kept no more than its download is.
 
 **New files are public**
 
@@ -3893,7 +3940,7 @@ Regenerate with:
 
 ## Migrations
 
-*test_migrations.py — 36 behaviours*
+*test_migrations.py — 39 behaviours*
 
 - upgrade head on empty database  
   A fresh database migrates cleanly to head.
@@ -3955,6 +4002,11 @@ Regenerate with:
   A Tulip TC16 whose clock had stopped and an Amstrad PC2086 whose battery was flat are verified from the day it runs (ADR-0056).
 - 0052 can be downgraded and upgraded again  
   Down, the battery counts again, as 0051 counted it.
+- 0053 marks every board verified that day working  
+  From the surveys themselves, by ADR-0057's rule: whatever carries Verified, from any condition below Working.
+- 0053 leaves restored working and a word outside the list
+- 0053 can be downgraded and upgraded again  
+  Down, the conditions it raised are left: what they were is kept nowhere.
 
 
 ## Model pages
