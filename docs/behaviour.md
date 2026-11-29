@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3542 behaviours, from 100 files.*
+*3559 behaviours, from 100 files.*
 
 
 ## A barcode takes the room the words leave
@@ -166,7 +166,7 @@ Regenerate with:
 
 ## A machine that reports itself
 
-*test_a_machine_that_reports_itself.py — 328 behaviours*
+*test_a_machine_that_reports_itself.py — 342 behaviours*
 
 
 **What it takes**
@@ -566,6 +566,30 @@ Regenerate with:
 - a board in a machine has a line of its own
 - the surveys page says how the boards tests went
 - the machine is told
+
+**A verified board is working**
+
+- a survey that verifies a board marks it working
+- so does one that verifies the board in a machine
+- restored working and a word outside the list are left  
+  Restored says more than Working does; a word typed before the list existed is somebody's, and nothing ranks it.
+- every survey that verifies it does it  
+  Not only the one that first verified it: somebody may have written Faulty on it in between.
+- a survey filed late marks nothing  
+  Older than the newest survey that decided, it verifies nothing.
+- a survey that does not verify it marks nothing
+- the computer it is fitted in keeps its own rule  
+  A machine whose floppy drive failed is not working because its board is.
+- a machine whose board is part of its record is marked  
+  An IBM 5150 carries Verified itself, so it is what is marked.
+- giving a surveys motherboard later marks the board given
+- a later failure leaves the condition  
+  It takes Verified away, and a survey never writes Faulty.
+- deleting the survey leaves it
+- a board surveyed on its own ends its line saying so
+- a board in a machine says so on its own line
+- a faulty board it verifies is not pointed out  
+  It is no longer a difference: the condition has been changed.
 
 **RO ms**
 
@@ -3916,7 +3940,7 @@ Regenerate with:
 
 ## Migrations
 
-*test_migrations.py — 36 behaviours*
+*test_migrations.py — 39 behaviours*
 
 - upgrade head on empty database  
   A fresh database migrates cleanly to head.
@@ -3978,6 +4002,11 @@ Regenerate with:
   A Tulip TC16 whose clock had stopped and an Amstrad PC2086 whose battery was flat are verified from the day it runs (ADR-0056).
 - 0052 can be downgraded and upgraded again  
   Down, the battery counts again, as 0051 counted it.
+- 0053 marks every board verified that day working  
+  From the surveys themselves, by ADR-0057's rule: whatever carries Verified, from any condition below Working.
+- 0053 leaves restored working and a word outside the list
+- 0053 can be downgraded and upgraded again  
+  Down, the conditions it raised are left: what they were is kept nowhere.
 
 
 ## Model pages

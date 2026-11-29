@@ -1728,7 +1728,7 @@ def _apply(
     _fill(db, s, keys, found, subject, board, texts, done)
     _condition(keys, subject, done)
     tested = _tested_board(db, found, subject, board, machine)
-    done.verified = _point_board_tests(db, s, tested, keys, own_line=True)
+    done.verified = _point_board_tests(db, s, tested, keys, done, own_line=True)
     _keep_roms(db, s, keys, found, roms, subject, board, texts)
     s.missing = json.dumps(_missing(db, t, machine, found))
     s.filled = json.dumps(done.filled)
@@ -2574,25 +2574,67 @@ def marked(db: Session, tags: Iterable[str] | None = None) -> set[str]:
     return shown
 
 
+# The conditions a survey that verifies a board raises to Working (ADR-0057): blank, and
+# each that says less than Working does. Restored says more, and a word outside the list
+# was typed by somebody before there was a list, so nothing here ranks it.
+BELOW_WORKING = frozenset({"", "untested", "partially working", "faulty", "for parts/repair"})
+
+
+def _mark_working(db: Session, tag: str) -> bool:
+    """Mark what a survey has just verified Working, where its condition is below that
+    (ADR-0057): the board, or the machine whose board is part of its own record, and
+    never the computer a board is fitted in. True where it changed anything."""
+    thing = _subject(db, tag)
+    if thing is None or (thing.condition or "").strip().casefold() not in BELOW_WORKING:
+        return False
+    thing.condition = "Working"
+    return True
+
+
 def _point_board_tests(
-    db: Session, s: Survey, board: str | None, keys: Mapping[str, str], own_line: bool
+    db: Session,
+    s: Survey,
+    board: str | None,
+    keys: Mapping[str, str],
+    done: Filing,
+    own_line: bool,
 ) -> str:
     """Say which board the survey's board tests were of, and where that changes whether
     the board is verified, say so in its history, dated with the survey. A survey of the
     board itself whose own line is still to be written (`own_line`) gets the words for
-    the end of that line instead, back from here."""
+    the end of that line instead, back from here.
+
+    A survey that verifies the board -- its tests passed, and it is the newest of the
+    board's surveys to decide -- marks it Working as well (ADR-0057). Every one does, and
+    not only the one that first verified it, since somebody may have written Faulty on
+    the board in between; so the board's line can be about that alone."""
     before = board is not None and board in verified(db, [board])
     s.board = board
     db.flush()
-    if board is None or (now := board in verified(db, [board])) == before:
+    if board is None:
+        return ""
+    deciding = verified(db, [board]).get(board)
+    now = deciding is not None
+    marked = deciding is not None and deciding[1] == s.id and _mark_working(db, board)
+    if now == before and not marked:
         return ""
     if own_line and board == (s.machine or "").upper():
+        if marked:
+            # The machine's own line says Marked Working, and a Faulty that every test
+            # passing would otherwise have pointed out is no longer a difference.
+            if "condition" not in done.filled:
+                done.filled.append("condition")
+            done.differs[:] = [d for d in done.differs if d["field"] != "condition"]
+        if now == before:
+            return ""
         return "Verified." if now else "No longer verified."
-    # Only this survey's verdict was added, so a board that stopped being verified did
-    # so because the survey failed it.
-    if now:
-        line = f"Verified in a survey of {s.machine}."
+    if now == before:
+        line = f"Marked Working in a survey of {s.machine}."
+    elif now:
+        line = f"Verified in a survey of {s.machine}." + (" Marked Working." if marked else "")
     else:
+        # Only this survey's verdict was added, so a board that stopped being verified
+        # did so because the survey failed it.
         line = f"No longer verified: a survey of {s.machine} failed ({board_tests(keys).why})."
     row = add_log(db, board, line, SURVEY_ENTRY)
     if row is not None:
@@ -3236,7 +3278,7 @@ def answer_on_page(
         s.bench_card = f["part"] if f["bench"] else None
     if f["kind"] == "board" and subject is not None:
         tested = _tested_board(db, found, subject, None, machine)
-        _point_board_tests(db, s, tested, keys, own_line=False)
+        _point_board_tests(db, s, tested, keys, done, own_line=False)
     s.findings = json.dumps(found)
     s.waiting = FOR_ANSWER if any(x["answer"] is None for x in found) else None
     return done

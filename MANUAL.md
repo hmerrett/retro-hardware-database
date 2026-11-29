@@ -798,7 +798,7 @@ Field by field:
 | **TopBench score** | The DOS benchmark's score for *this* machine. Only shown while the machine is not a catalogue model — there is no TopBench for a Spectrum. A [survey](#part-of-the-machine) that ran TopBench fills it in while it is blank. See [about TopBench](#about-topbench). |
 | **Memory** | Three inputs; see [section 7](#7-memory). |
 | **Drives** | A table of rows; see [section 8](#8-drives). |
-| **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working**, because a test that was run is not a guess. |
+| **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working**, because a test that was run is not a guess, and so does one that [verifies a motherboard](#verified-from-the-boards-tests), on the board, over anything but **Restored**. |
 | **Source** | Where or how you got it. |
 | **Acquired date** | |
 | **Location** | The location the machine is kept in — a shelf, a box, a room. Chosen from your locations, or a new one named here. See [where it is kept](#where-it-is-kept). |
@@ -4397,7 +4397,7 @@ serial number. The rest are asked once and remembered, so surveying a machine
 again means starting it with the survey program and leaving it to get on with
 it. A survey also keeps a copy of every ROM it read, marks a machine that
 passed every test **Working**, and marks a motherboard whose own tests all
-passed **Verified**.
+passed **Verified** and **Working**.
 
 ### What it takes
 
@@ -4866,7 +4866,9 @@ Otherwise the condition is left alone:
   **Faulty** that passes every test is pointed out on the survey's page instead.
 
 Only the machine's condition changes. The parts in it keep theirs, because the
-tests are of the machine and do not say which card each result belongs to.
+tests are of the machine and do not say which card each result belongs to. The
+one exception is the motherboard, which has tests of its own: a survey that
+verifies it marks it **Working** ([below](#verified-from-the-boards-tests)).
 
 ### Verified, from the board's tests
 
@@ -4926,6 +4928,31 @@ On the computer's, it says which board too (`Its motherboard, RH-XQZ7: 2026-11-2
 with TINYDIAG 0.14.0`). The board's history says when a survey verifies it, and when a
 survey takes that away ([in the history](#in-the-history)). The computer's says
 nothing of it: the check is the board's.
+
+**A verified board is Working.** A survey that verifies a board marks it **Working**
+when its condition is below that: blank, **Untested**, **Partially working**,
+**Faulty** or **For parts/repair**. A board recorded as **Faulty**, repaired, and
+verified, is **Working** without anybody saying so twice. **Restored** says more than
+**Working** does, and is left as it is, and so is a condition outside that list.
+
+- **Every survey that verifies it does it**, not only the first: a board already
+  verified that somebody has since marked **Faulty** is marked **Working** again by
+  the next survey that passes it. A survey filed late, older than the newest that
+  decided, verifies nothing and marks nothing.
+- **It is the board's alone**, or the machine's where its board is part of its own
+  record (an IBM 5150). The computer a verified board is fitted in keeps its own
+  rule ([working, from the tests](#working-from-the-tests)), because a machine whose
+  floppy drive failed is not working because its board is.
+- **Giving a survey's motherboard later**, on the survey's page, marks the board given
+  where the survey verifies it, as answering at the machine would have.
+- **Nothing takes it back.** A later survey that fails the board takes **Verified**
+  away and leaves the condition, since a survey never writes **Faulty**, and deleting
+  a survey leaves it too.
+- **The board's history says so**: `Marked Working.` at the end of its line, or
+  `Marked Working in a survey of RH-F792.` where it was verified already.
+
+Boards already verified when this arrived were marked the same way as the register
+was upgraded, without a line in their histories.
 
 ### ROMs
 
@@ -5027,13 +5054,17 @@ when it was taken (by the agent's clock, since a machine's own is often wrong):
 - `Surveyed: 14 of 17 tests passed, 3 skipped.`
 - `Surveyed: every test passed, 48 passes over 12 hours.`
 - `Surveyed: every test passed. Verified.`
+- `Surveyed: 1 of 17 tests failed (floppy). Marked Working. Verified.`
 
 **Verified** at the end of a line means the survey verified what it was filed against
 (a board surveyed on its own, or a machine whose board is part of its own record), and
 **No longer verified** that its board tests failed and took that away. A motherboard
 fitted in a machine has a line of its own when either happens to it, dated with the
 survey: `Verified in a survey of RH-F792.`, or
-`No longer verified: a survey of RH-F792 failed (RAM).`
+`No longer verified: a survey of RH-F792 failed (RAM).` Where the survey marked it
+**Working** as well, its line says so: `Verified in a survey of RH-F792. Marked
+Working.`, or `Marked Working in a survey of RH-F792.` for a board that was verified
+already ([a verified board is Working](#verified-from-the-boards-tests)).
 
 "Every test passed" means every test that applies to the machine, and the
 counts are of those: a clock test on an XT is no test at all, so it is not
@@ -5070,8 +5101,9 @@ machine](#part-of-the-machine)). It never makes anything nobody
 asked for: a new machine or part comes only from **N** or **B** at the machine,
 or from **New computer**, **New motherboard** or **New part** on its page. It never moves the machine it is
 surveying or anything kept directly on a bench, and never takes a part out of another
-machine. It never writes a condition other than **Working** or changes one
-somebody chose, and never publishes or deletes anything.
+machine. It never writes a condition other than **Working**, and changes one
+somebody chose only to mark a board it verifies **Working**. It never publishes or
+deletes anything.
 
 ### What a report says
 

@@ -16,6 +16,19 @@ need a hand is written under the release that needs it.
 
 ## Unreleased
 
+**A verified board is Working.** A survey that verifies a motherboard now marks it
+**Working** when its condition is below that: blank, **Untested**, **Partially
+working**, **Faulty** or **For parts/repair**. **Restored** is left alone, since it
+says more than **Working** does. Every survey that verifies the board does it, so a
+board somebody marked **Faulty** since it was last verified goes back to **Working**
+when it passes again. The computer the board is fitted in keeps its own rule (every
+test passed), because a machine whose floppy drive failed is not working because its
+board is. The board's history says `Marked Working.` (ADR-0057).
+
+**Upgrading:** nothing to do. As the app starts, every board already verified is
+marked the same way, without a line in its history; the start-up log names each one
+it marked and what its condition was.
+
 **The words in a ROM, on its page.** The page of a ROM image (a `.rom`, or a `.bin`
 under 4 MiB) now has a **Text in it** panel: its copyright lines, its version
 strings, the identification string a BIOS carries. It is what `strings` would print,
