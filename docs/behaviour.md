@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3559 behaviours, from 100 files.*
+*3563 behaviours, from 100 files.*
 
 
 ## A barcode takes the room the words leave
@@ -611,7 +611,8 @@ Regenerate with:
 - a network boot rom is the cards in the report too  
   Where the machine did not hear which ROM it is (the register was not reached, or an agent from before ROMs went with the question), the report's ROMs say it.
 - the text in each rom is kept with the survey
-- the same text is on the roms own page as a file
+- the same text is on the roms own page as a file  
+  Under the name tinydiag gives its copy: the first three digits of the segment it was read from as the extension.
 - the bioss maker version and date are read from its text
 - a bios date is written month first  
   As the BIOS writes it, because that is how it is known and looked up.
@@ -2680,7 +2681,7 @@ Regenerate with:
 
 ## Files
 
-*test_files.py — 130 behaviours*
+*test_files.py — 134 behaviours*
 
 
 **Linking one**
@@ -2749,6 +2750,12 @@ Regenerate with:
 - an image of any other size is a floppy under 3 mib and a hard disk over
 - an amiga disk is 880k
 - a bin is a rom under 4 mib and a cd image over
+- a rom a survey copied is named for where it was read from  
+  The first three digits of its segment as the extension, as tinydiag names the copies it makes, in either case.
+- the name of one runs from c00 to ff8 and ends in 0 or 8  
+  A ROM starts on a 2K boundary between C000 and the top of the first megabyte, so a dBASE table is not taken for one.
+- it is no bigger than the room from there to the top of the first megabyte  
+  64 KiB for a .F00, 128 KiB for a .E00 and 256 KiB for a .C00.
 - the list draws each file as its kind with its extension
 - the kind decides nothing about who sees it
 - a size is said the way it would be said
@@ -2828,6 +2835,7 @@ Regenerate with:
 
 - a rom images page shows the words in it
 - a rom image ends rom or is a bin under 4 mib
+- so is a rom a survey copied named for where it was read from
 - a short run or one with hardly a letter in it is left out  
   Six readable characters at the least, and four letters among them.
 - each line once in the order it comes

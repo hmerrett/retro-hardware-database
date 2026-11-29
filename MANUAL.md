@@ -1812,6 +1812,20 @@ An `.img` of any other size under 3 MiB is drawn as a 3½″ floppy with its siz
 KiB, and one of 3 MiB or more as a hard disk. An Amiga `.adf` is a `3½″ 880K`. A
 `.bin` under 4 MiB is drawn as a ROM, and a larger one as a CD image.
 
+A ROM a survey copied ([ROMs](#roms)) is named for where it was read from, with the
+first three digits of its segment as the extension: `DIAG01.C00` for a video card's
+ROM at C000, `DIAG01.C80` for a card's at C800, `DIAG01.F00` for an XT's BIOS. Any
+file named that way is drawn as a ROM (one you uploaded yourself included), as long
+as it is a name a ROM can have and the file would fit where the name says:
+
+- **From `.C00` to `.FF8`, ending in 0 or 8.** A ROM starts on a 2K boundary between
+  C000 and the top of the first megabyte, so `.D80` is a ROM's name and `.DBF` (a
+  dBASE table) is not.
+- **No bigger than the room from there to the top of the first megabyte**, which is
+  all a ROM read from there can be: 64 KiB for a `.F00`, 128 KiB for a `.E00` and
+  256 KiB for a `.C00`. So a PC-98's `.D88` floppy image, far bigger than the 158 KiB
+  above D880, is not taken for one.
+
 The kind is how a file is drawn and which list finds it, and nothing more: it
 decides nothing about what a file is linked to or who can see it.
 
@@ -1932,7 +1946,8 @@ It is the same text a survey's page shows for a ROM the survey copied
 same.
 
 A ROM image is a file drawn as a chip ([what kind of file it is](#what-kind-of-file-it-is))
-that holds the ROM's bytes as they are: one ending `.rom`, or a `.bin` under 4 MiB.
+that holds the ROM's bytes as they are: one ending `.rom`, a `.bin` under 4 MiB, or
+a ROM a survey copied, named for where it was read from (`DIAG01.F00`).
 A ROM saved as hex — `.hex`, `.jed`, `.srec`, `.s19` or `.ihx` — is text already,
 written as the digits of its bytes, and has no panel. Nor has a `.rom` over 4 MiB,
 which is far larger than any ROM chip of the time.

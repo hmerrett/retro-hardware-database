@@ -3097,11 +3097,13 @@ class TestROMs:
         assert "Award Modular BIOS v4.51PG, An Energy Star Ally" in rom["text"]
 
     def test_the_same_text_is_on_the_roms_own_page_as_a_file(self, client, computer):
+        """Under the name tinydiag gives its copy: the first three digits of the
+        segment it was read from as the extension."""
         made = survey(
             client,
-            roms=[("BIOS.BIN", BIOS_ROM)],
+            roms=[("DIAG01.F00", BIOS_ROM)],
             TAG=computer()["asset_id"],
-            ROM1="F000 65536 BIOS.BIN",
+            ROM1="F000 65536 DIAG01.F00",
         )
         (rom,) = made["roms"]
         shown = re.search(
