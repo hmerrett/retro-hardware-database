@@ -16,6 +16,7 @@ it back needs to know -- rather than "1.4 MiB", which nobody ever wrote on one.
 
 from __future__ import annotations
 
+import re
 from pathlib import PurePosixPath
 from typing import NamedTuple
 
@@ -121,6 +122,16 @@ LARGEST_ROM = 4 * 1024 * 1024
 # hand the whole file back as its words.
 HEX_ROMS = frozenset({"hex", "jed", "srec", "s19", "ihx"})
 
+# A ROM a survey copied (MANUAL §23, "ROMs"), under the name tinydiag gives it: the
+# first three hex digits of the segment it was read from as the extension, DIAG01.C00
+# for the ROM at C000 and DIAG01.E80 for a BIOS from E800. Option ROMs are looked for
+# from C000 up, and every ROM starts on a 2K boundary, so the last digit is 0 or 8.
+# That last digit is what keeps out the extensions that happen to be hex digits too
+# (a dBASE table's .dbf, a linker's .def).
+_SEGMENT = re.compile(r"[c-f][0-9a-f][08]")
+# The top of the first megabyte, where the BIOS ends. No ROM runs past it.
+_TOP = 0x100000
+
 
 # What each drawing is called in a sentence, for the line under a file's name on
 # its own page.
@@ -185,6 +196,15 @@ def reading(filename: str | None) -> str:
     return ""
 
 
+def _copied_rom(ext: str, n: int) -> bool:
+    """Whether a file is a ROM a survey copied, by its extension and its size: named
+    for a segment a ROM can start at, and no bigger than the room from there to the
+    top of the first megabyte, which is all a ROM read from there can be. The size is
+    what keeps out a name that is a segment's by chance: a PC-98's .D88 floppy image
+    is far bigger than the 158 KiB above D880."""
+    return _SEGMENT.fullmatch(ext) is not None and (int(ext, 16) << 8) + n <= _TOP
+
+
 def of(filename: str | None, size: int | None) -> What:
     """What this file is, from its name and how big it is."""
     ext = extension(filename)
@@ -199,6 +219,8 @@ def of(filename: str | None, size: int | None) -> What:
         drawing, said = "floppy35", _AMIGA.get(n, said)
     elif ext == "bin":
         drawing = "rom" if n < LARGEST_ROM else "cd"
+    elif _copied_rom(ext, n):
+        drawing = "rom"
     else:
         drawing = _EXTENSIONS.get(ext, "other")
     shown = reading(filename)

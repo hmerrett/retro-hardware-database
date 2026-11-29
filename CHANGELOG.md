@@ -29,13 +29,17 @@ board is. The board's history says `Marked Working.` (ADR-0057).
 marked the same way, without a line in its history; the start-up log names each one
 it marked and what its condition was.
 
-**The words in a ROM, on its page.** The page of a ROM image (a `.rom`, or a `.bin`
-under 4 MiB) now has a **Text in it** panel: its copyright lines, its version
-strings, the identification string a BIOS carries. It is what `strings` would print,
-with the noise taken out, and the same text a survey's page already showed for a ROM
-the survey copied, so a dump you uploaded yourself reads the same as one a survey
-sent. Whoever may see the file sees its text, and a visitor sees neither until the
-file is published.
+**The words in a ROM, on its page.** The page of a ROM image (a `.rom`, a `.bin`
+under 4 MiB, or a ROM a survey copied) now has a **Text in it** panel: its copyright
+lines, its version strings, the identification string a BIOS carries. It is what
+`strings` would print, with the noise taken out, and the same text a survey's page
+already showed for a ROM the survey copied, so a dump you uploaded yourself reads the
+same as one a survey sent. Whoever may see the file sees its text, and a visitor sees
+neither until the file is published.
+
+A ROM a survey copied is named for where it was read from (`DIAG01.C00` for the ROM
+at C000, `DIAG01.F00` for a BIOS at F000). Files named that way are now drawn as ROMs
+and listed under **ROMs** on the files page, where they were under **Other** before.
 
 **Upgrading:** nothing to do.
 

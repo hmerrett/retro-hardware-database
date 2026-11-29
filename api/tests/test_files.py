@@ -590,6 +590,29 @@ class TestWhatKindOfFileItIs:
         assert filekinds.of("bios.bin", 64 * 1024).drawing == "rom"
         assert filekinds.of("game.bin", 600 * 1024 * 1024).drawing == "cd"
 
+    @pytest.mark.parametrize(
+        "name",
+        ["DIAG01.C00", "DIAG01.C80", "00C0FFEE.CA0", "DIAG02.E80", "RH-XQZ7.F00", "diag01.f00"],
+    )
+    def test_a_rom_a_survey_copied_is_named_for_where_it_was_read_from(self, name):
+        """The first three digits of its segment as the extension, as tinydiag names
+        the copies it makes, in either case."""
+        assert filekinds.of(name, 32 * 1024).drawing == "rom"
+
+    @pytest.mark.parametrize("name", ["SALES.DBF", "MODULE.DEF", "DIAG01.C84", "DIAG01.B80"])
+    def test_the_name_of_one_runs_from_c00_to_ff8_and_ends_in_0_or_8(self, name):
+        """A ROM starts on a 2K boundary between C000 and the top of the first
+        megabyte, so a dBASE table is not taken for one."""
+        assert filekinds.of(name, 4 * 1024).drawing == "other"
+
+    def test_it_is_no_bigger_than_the_room_from_there_to_the_top_of_the_first_megabyte(self):
+        """64 KiB for a .F00, 128 KiB for a .E00 and 256 KiB for a .C00. A PC-98's
+        floppy image is a .D88, and far bigger than the 158 KiB above D880."""
+        for name, kib in (("DIAG01.F00", 64), ("DIAG01.E00", 128), ("DIAG01.C00", 256)):
+            assert filekinds.of(name, kib * 1024).drawing == "rom", name
+            assert filekinds.of(name, kib * 1024 + 1).drawing == "other", name
+        assert filekinds.of("GAME.D88", 1_281_968).drawing == "other"
+
     def test_the_list_draws_each_file_as_its_kind_with_its_extension(self, client, part):
         upload(client, "sbbasic.img", body=b"\0" * 1_474_560, aid=card(part))
         page = client.get("/files").text
@@ -1094,6 +1117,14 @@ class TestTheTextInARom:
     @pytest.mark.parametrize("name", ["BIOS.BIN", "27C256.ROM", "et4000.rom"])
     def test_a_rom_image_ends_rom_or_is_a_bin_under_4_mib(self, client, part, name):
         assert rom_text(rom_page(client, part, name)[1])
+
+    @pytest.mark.parametrize("name", ["DIAG01.C00", "00C0FFEE.CA0", "DIAG02.E80", "RH-XQZ7.F00"])
+    def test_so_is_a_rom_a_survey_copied_named_for_where_it_was_read_from(self, client, part, name):
+        assert rom_text(rom_page(client, part, name)[1]) == [
+            "Award Modular BIOS v4.51PG, An Energy Star Ally",
+            "Copyright (C) 1984-98, Award Software, Inc.",
+            "08/22/96-i430VX-2A59GA2BC-00",
+        ]
 
     def test_a_short_run_or_one_with_hardly_a_letter_in_it_is_left_out(self, client, part):
         """Six readable characters at the least, and four letters among them."""
