@@ -795,7 +795,7 @@ Field by field:
 | **Chassis / case** | desktop, tower, mini-tower, breadbin… |
 | **Operating system** | |
 | **CPU** | An attribute of the machine, not a part — unless you have the chip out on a shelf, in which case it is also a part. Write it as maker model-MHz: `Intel 486DX2-66`, `Intel 80286-6`, `2x Pentium III 500`. |
-| **TopBench score** | The DOS benchmark's score for *this* machine. Only shown while the machine is not a catalogue model — there is no TopBench for a Spectrum. A [survey](#part-of-the-machine) that ran TopBench fills it in while it is blank. See [about TopBench](#about-topbench). |
+| **TopBench score** | The DOS benchmark's score for *this* machine. Only shown while the machine is not a catalogue model — there is no TopBench for a Spectrum. A [survey](#part-of-the-machine) that ran TopBench writes its score here, over any score already recorded. See [about TopBench](#about-topbench). |
 | **Memory** | Three inputs; see [section 7](#7-memory). |
 | **Drives** | A table of rows; see [section 8](#8-drives). |
 | **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working**, because a test that was run is not a guess, and so does one that [verifies a motherboard](#verified-from-the-boards-tests), on the board, over anything but **Restored**. |
@@ -921,14 +921,20 @@ most of them. Nothing infers a score from a CPU; having actually run it is the
 whole value of the field.
 
 A [survey](#23-surveys) program can run it for you. One that does sends the score
-with its report, and the survey writes it in while the field is blank. That is not
-a score inferred from a CPU: TopBench was run, on this machine. A score already
-recorded is never changed, and where a survey's is different, the survey's page
-shows the two side by side ([part of the machine](#part-of-the-machine)). Now and
-then that is a difference of one. Run by a program (`TOPBENCH -i`), TopBench counts
-what it gets through in one short window, where the score in its own database is the
-average of forty, so a survey's can come out one lower for the same machine. A
-difference of one is the two ways of running it, not the machine.
+with its report, and the survey writes it in. That is not a score inferred from a
+CPU: TopBench was run, on this machine. The newest survey's score is the machine's
+score, so a survey writes over a score already recorded, whoever recorded it, and
+its line in the history says so (`Updated TopBench score from 1049 to 1083.`). A
+survey filed late, taken before another survey of the machine that ran TopBench,
+leaves the score alone ([part of the machine](#part-of-the-machine)).
+
+Now and then a survey changes a score by one. Run by a program (`TOPBENCH -i`),
+TopBench counts what it gets through in one short window, where the score in its own
+database is the average of forty, so a survey's can come out one lower for the same
+machine. A difference of one is the two ways of running it, not the machine.
+
+A motherboard surveyed on its own keeps its score as a line in its specification,
+which says what it ran with: `TopBench: 1051 (Intel Pentium MMX-233, 64 MiB)`.
 
 ### Building the machine out
 
@@ -4410,9 +4416,10 @@ Most answers are the register's to give. The processor and the memory are
 always part of the machine, and a hard disk it has met before is known by its
 serial number. The rest are asked once and remembered, so surveying a machine
 again means starting it with the survey program and leaving it to get on with
-it. A survey also keeps a copy of every ROM it read, marks a machine that
-passed every test **Working**, and marks a motherboard whose own tests all
-passed **Verified** and **Working**.
+it. A survey also fills in what the parts in the machine say about themselves
+(a disk's geometry, a card's chip), keeps a copy of every ROM it read, marks a
+machine that passed every test **Working**, and marks a motherboard whose own
+tests all passed **Verified** and **Working**.
 
 ### What it takes
 
@@ -4672,15 +4679,16 @@ made a part.
 ### Part of the machine
 
 What is part of the machine goes into its record, filling what has not been
-recorded and never changing what has, but for one memory total that an older
-survey wrote short (below). Where the survey read something different, its page
-shows the two side by side and leaves the record alone: 640 KiB recorded and 512
-KiB found is worth knowing, and which is right is yours to say.
+recorded and never changing what has, but for two things: the TopBench score, which
+is always the newest survey's, and one memory total that an older survey wrote short
+(below). Where the survey read something different, its page shows the two side by
+side and leaves the record alone: 640 KiB recorded and 512 KiB found is worth
+knowing, and which is right is yours to say.
 
 | Found | Written into |
 |---|---|
 | The processor and its measured speed | **CPU**, the way the form asks for it: `Intel 486DX2-66`. A chip that answers CPUID is named by what it answers (`AMD K6-2-300`, `Intel Pentium MMX-233`). A chip too old to say who made it is written without a maker, as `80286-12`. |
-| The score TopBench gave, where the survey program ran it | **TopBench score** ([about TopBench](#about-topbench)). A score the form would refuse (anything but a whole number, like `104`) is ignored. |
+| The score TopBench gave, where the survey program ran it | **TopBench score**, over a score already recorded ([about TopBench](#about-topbench)). A score the form would refuse (anything but a whole number, like `104`) is ignored. |
 | A maths coprocessor | the **FPU** socket, on a machine the catalogue gives one (`Intel 8087`); otherwise **FPU** on the motherboard fitted in it |
 | The memory the BIOS counts: the conventional memory, and the memory above 1 MiB | **Installed RAM**, as a plain total of the two, when nothing about the machine's memory is recorded yet (below) |
 | The operating system on the first hard disk | **Operating system** |
@@ -4688,7 +4696,7 @@ KiB found is worth knowing, and which is right is yours to say.
 | A floppy drive, a CD-ROM drive or a CompactFlash card answered as part of the machine | a row in **Drives**: a floppy drive's bay and size as the BIOS has them (`3.5"`, `1.44MB`), the others' model. A row already there for it is left as it is. |
 | The BIOS's maker, version and date | the **BIOS ROM** socket, on a machine the catalogue gives one (`BIOS 10/27/82` on an IBM 5150); otherwise **BIOS** on the motherboard fitted in it |
 | The chipset a later PC's bus names | **Chipset** on the motherboard fitted in it |
-| A card, or the ports, answered as part of the machine | **Onboard video** or **Ports** on the motherboard fitted in it (`2× Serial (16550A), Parallel (ECP)`), or a line of their own for anything else (`Onboard sound`) |
+| A card, or the ports, answered as part of the machine | **Onboard video**, or **Onboard I/O ports**, on the motherboard fitted in it, or a line of their own for anything else (`Onboard sound`). The ports are counted as the form counts them (`2× Serial, Parallel`), with **UART** and **Parallel mode** beside them (below) |
 
 A machine with no motherboard on record is asked about one, as a thing of its
 own: the tag of a board the register has, **N** to make one, or **X** for none.
@@ -4699,7 +4707,8 @@ keeps its BIOS in a socket of its own (an IBM 5150's **BIOS ROM**) is never
 asked.
 
 The speed and the TopBench score are the ones measured, so a machine surveyed
-with its turbo switched off is written at its slower speed and its lower score.
+with its turbo switched off is written at its slower speed where no CPU is
+recorded, and keeps its lower score until it is surveyed with the turbo on.
 
 **The memory total.** A PC's BIOS counts its memory as two figures: the
 conventional memory below 640 KiB, and the memory above 1 MiB. The 384 KiB between
@@ -4721,12 +4730,30 @@ says it corrected it (`Corrected memory from 639 KiB to 16 MiB.`), and so does i
 page. Any other total is left alone, and where it differs, the two are shown side by
 side.
 
+**The ports.** A survey sees the serial and parallel ports, and nothing else a board
+or an I/O card has (its IDE, floppy, game or PS/2 connectors). It counts them in the
+words the form uses for a board's **Onboard I/O ports** and an I/O card's **Ports**
+(`2× Serial, Parallel`), so the form shows them and saves them as they are, and
+writes what it read of each on a line of its own: **UART**, the chip each serial port
+has (`2× 16550A`, the chip a fast modem needs, or the `8250` of the first PCs), and
+**Parallel mode** (`ECP`, or `bidirectional`, which a parallel-port Zip drive
+wants). Ports already recorded are kept:
+
+- with as many serial and parallel ports as the survey found, it adds the **UART**
+  and **Parallel mode** lines where they are missing;
+- with no serial or parallel port recorded at all, it adds the ones it found, after
+  the rest;
+- with a different number, its page shows the two side by side, and so it does for a
+  **UART** or **Parallel mode** recorded that says something else.
+
 A motherboard on its own (a bare board tested on the bench before it goes back
 in a case) is filed the same way, and gets what belongs to a board: its BIOS,
-its chipset, its serial number and its condition. A TopBench score is not one of
-them: it is the whole machine's, and a board on the bench is tested with whatever
-processor and memory were to hand. Type its tag at the machine, or **B** for one
-the register does not have yet.
+its chipset, its serial number and its condition. Its TopBench score goes on a line
+of its own, because a score is the whole machine's and a board on the bench runs
+with whatever processor and memory are to hand, so the line says which:
+`TopBench: 1051 (Intel Pentium MMX-233, 64 MiB)`. Like a machine's score, it is
+always the newest survey's. Type its tag at the machine, or **B** for one the
+register does not have yet.
 
 ### A part of its own
 
@@ -4751,13 +4778,12 @@ machine says which:
   its chip's registers (`Tseng Labs`, `ET4000`); a network card
   by its chip where it is on the PCI bus, and otherwise by the driver it was run
   with, or the Plug and Play card it is; the ports as an I/O card with them on
-  it, its **Ports** saying what they are (`2× Serial (16550A), Parallel
-  (ECP)`); a motherboard as a later PC's
+  it; a motherboard as a later PC's
   BIOS names it (SMBIOS), with the serial number it keeps, or by the company that
   wrote its BIOS where that is who made it (`Compaq`). One that names
   nothing is named by the make and model typed at the machine, into its
-  **Manufacturer** and **Model**. Its label is printed on the agent's printer, if
-  it has one.
+  **Manufacturer** and **Model**. It is written with what it says about itself
+  (below). Its label is printed on the agent's printer, if it has one.
 
 A make and model typed for a new machine go into its **Manufacturer** and
 **Model** the same way. They do not choose a catalogue model for it, because the
@@ -4770,15 +4796,38 @@ Then, wherever the register has that part:
 
 | The register has it | The survey |
 |---|---|
-| fitted in this machine | confirms it, and fills in what its record is missing, such as a disk's capacity and geometry. |
-| on a bench itself | leaves it where it is ([bench cards](#bench-cards)). |
-| kept anywhere else (a shelf, a box), or nowhere | moves it into the machine, as a scan in the [audit](#audit) would. The move is recorded as made **by survey**. |
-| in another machine | waits for you. A survey never takes a part out of another machine. |
+| fitted in this machine | confirms it, and fills in what its record is missing. |
+| on a bench itself | leaves it where it is ([bench cards](#bench-cards)), and fills in what its record is missing. |
+| kept anywhere else (a shelf, a box), or nowhere | moves it into the machine, as a scan in the [audit](#audit) would, and fills in what its record is missing. The move is recorded as made **by survey**. |
+| in another machine | waits for you, and changes nothing. A survey never takes a part out of another machine. |
+
+**What a part says about itself** is written into a new part's record, and into the
+record of a part the register has wherever that record has nothing:
+
+| Found | Written into |
+|---|---|
+| A hard disk, a CD-ROM drive or a CompactFlash card | its model, as it gives it, and its **Kind**, **Interface**, **Protocol**, **Capacity** and **CHS** (its geometry), as far as it says them |
+| A floppy drive | **Kind**, **Media** and **Size** (`3.5"`, `1.44MB`) |
+| A video card | **Chip**, from the PCI bus or the chip's registers (`Tseng Labs ET4000`); **Interface**, where it is on the PCI bus and the board has no bridge to a second bus (an AGP slot is behind one, and a card in it looks to the survey like a card on the PCI bus); and **Type** as the BIOS sees it (`VGA`, `EGA`, `CGA`, `MDA`, `Hercules`) |
+| A network card, or any other card on the PCI bus | **Chip** and **Interface** (`PCI`) |
+| A sound card found at its address (a Sound Blaster, an AdLib, a Gravis UltraSound, an MPU-401), or a Plug and Play sound card | **Address**, where it answered (`220h`, or each address a Plug and Play card's devices answer at); a Sound Blaster's **DSP** version (`3.02`), which says which Sound Blaster it answers as; an UltraSound's **Memory** |
+| Expanded memory | **Size** |
+| The ports, as an I/O card | **Ports**, **UART** and **Parallel mode** ([the ports](#part-of-the-machine)) |
+
+A part the register has is filled in however it was answered: by its serial number
+or address, by its tag at the machine, by an answer remembered (a disk with no serial
+number), or by **Link** on the survey's page. A part with neither a maker nor a model
+recorded is named as a new one would be, and a disk with no model gets the one it
+gives itself. Nothing already recorded is changed. The survey's page says what it
+filled in on each part (`RH-K7Q2's capacity and geometry`), and so does the part's
+own history, dated with the survey: `Filled in capacity and geometry in a survey of
+RH-F792.`
 
 A hard disk the survey can see only through the BIOS (MFM, RLL, ESDI, and SCSI
 behind most controllers), or an early IDE disk that reports no serial number,
 cannot say which one it is. It is answered like a card, and known the next time
-by its size in the same machine.
+by its size in the same machine. Its capacity and geometry are the BIOS's, which
+for an MFM or RLL disk is the drive type set up in the machine's CMOS.
 
 ### Who made it, from its BIOS
 
@@ -5037,8 +5086,9 @@ A survey's page shows:
 - how the board's tests went, and which motherboard they were of
   ([verified](#verified-from-the-boards-tests));
 - everything it found, and the answer each was given;
-- what it filled in, what it corrected, and what it read that differs from the
-  record;
+- what it filled in, on the machine and on the parts in it, what it changed that
+  was recorded (a TopBench score, or a memory total it corrected), and what it read
+  that differs from the record;
 - what the register expected to find and did not;
 - the ROMs, and the text in them;
 - the report itself, as the program wrote it.
@@ -5065,6 +5115,8 @@ when it was taken (by the agent's clock, since a machine's own is often wrong):
 
 - `Surveyed: every test passed. Filled in CPU, TopBench score, memory and operating system.`
 - `Surveyed: every test passed. Corrected memory from 639 KiB to 16 MiB.`
+- `Surveyed: every test passed. Updated TopBench score from 1049 to 1083.`
+- `Surveyed: every test passed. Filled in RH-K7Q2's capacity and geometry.`
 - `Surveyed: 2 of 17 tests failed (RAM, floppy).`
 - `Surveyed: 14 of 17 tests passed, 3 skipped.`
 - `Surveyed: every test passed, 48 passes over 12 hours.`
@@ -5080,6 +5132,9 @@ survey: `Verified in a survey of RH-F792.`, or
 **Working** as well, its line says so: `Verified in a survey of RH-F792. Marked
 Working.`, or `Marked Working in a survey of RH-F792.` for a board that was verified
 already ([a verified board is Working](#verified-from-the-boards-tests)).
+
+A part the survey filled in has a line of its own in the same way, dated with the
+survey: `Filled in capacity and geometry in a survey of RH-F792.`
 
 "Every test passed" means every test that applies to the machine, and the
 counts are of those: a clock test on an XT is no test at all, so it is not
@@ -5110,8 +5165,9 @@ into any of them.
 
 ### What a survey never does
 
-It never changes something already recorded, with one exception: a memory total an
-older survey wrote short, from the conventional memory alone ([part of the
+It never changes something already recorded, with two exceptions: the TopBench
+score, which is always the newest survey's, and a memory total an older survey wrote
+short, from the conventional memory alone ([part of the
 machine](#part-of-the-machine)). It never makes anything nobody
 asked for: a new machine or part comes only from **N** or **B** at the machine,
 or from **New computer**, **New motherboard** or **New part** on its page. It never moves the machine it is
@@ -5146,8 +5202,12 @@ does not know is ignored, so a program is free to say more than this.
 | `BOARD_MAKER`, `BOARD_MODEL`, `BOARD_SERIAL` | and what it says about the board, or for a new board whose BIOS does not say, the make and model typed at the machine |
 | `DISK<n>_MODEL`, `DISK<n>_SERIAL`, `DISK<n>_KB`, `DISK<n>_CHS`, `DISK<n>_TYPE` | each drive: its name, serial number, capacity, geometry, and `ATA`, `ATAPI`, `CFA`, or `BIOS` for one seen only through the BIOS |
 | `NIC_MAC`, `NIC_DRIVER`, `NIC_ROM` | the network card the survey ran through, its driver's name, and the segment of its boot ROM where the survey can tell |
-| `VIDEO` | the video card, as the BIOS sees it |
-| `COM<n>`, `LPT<n>` | each serial and parallel port, at its address |
+| `VIDEO` | the video card, as the BIOS sees it: `MDA`, `HGC`, `HGCPLUS`, `INCOLOR`, `CGA`, `EGA`, `MCGA`, `VGA` or `PGA` |
+| `VIDEO_CHIP` | a VGA chip that answered in its own registers, as its family and the ID it read (`TSENG 40`), on a VGA no card on the PCI bus speaks for |
+| `COM<n>`, `LPT<n>` | each serial and parallel port, at its address, with a serial port's chip (`03F8 16550A`) and a parallel port's mode (`0378 ECP`, or `BIDIR`) where the program can tell |
+| `SOUND`, `ADLIB`, `GUS`, `MPU` | a Sound Blaster's address and DSP version (`220 3.02`), an AdLib's address (`388`), a Gravis UltraSound's address and memory in KiB (`0240 1024`), and an MPU-401's address (`0330`) |
+| `EMS_KB` | expanded memory, in KiB, through its card's driver |
+| `PNP<n>`, `PNP<n>_ANSI`, `PNP<n>_IO` | a Plug and Play card's ID and serial number (`CTL0045 1A2B3C4D`), its own name, and the first address of each of its devices that is switched on (`0220 0330 0388`) |
 | `PCI<n>` | a card on the PCI bus, as `vendor:device class` |
 | `ROM<n>` | a ROM copied beside the report, as `segment size filename` |
 | `OS` | the operating system on the first hard disk |

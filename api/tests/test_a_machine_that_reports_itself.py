@@ -328,6 +328,12 @@ class TestAQuestionBeforeTheTests:
         assert r.status_code == 200, r.text
         assert "Corrected memory from 639 KiB to 16 MiB." in r.json()["receipt"].split("\r\n")
 
+    def test_the_answer_says_what_the_survey_updated(self, client, computer):
+        machine = computer(topbench=1049)
+        r = send(client, report(TAG=machine["asset_id"], TOPBENCH="1083"))
+        assert r.status_code == 200, r.text
+        assert "Updated TopBench score from 1049 to 1083." in r.json()["receipt"].split("\r\n")
+
 
 # --- at the machine: labels for what is new -----------------------------------------
 
@@ -1161,6 +1167,7 @@ class TestWhatTheHardwareSays:
     def test_the_ports_say_each_serial_ports_chip_and_each_parallel_ports_mode(
         self, client, computer
     ):
+        """On lines of their own, beside the ports counted in the form's words."""
         made = survey(
             client,
             TAG=computer()["asset_id"],
@@ -1170,7 +1177,25 @@ class TestWhatTheHardwareSays:
             PORTS_ANSWER="NEW",
         )
         card = get(client, "parts", finding(made, "PORTS")["part"])
-        assert card["specs"] == "Ports: Serial (16550A), Serial (8250), Parallel (ECP)"
+        assert card["specs"] == (
+            "Ports: 2× Serial, Parallel | UART: 16550A, 8250 | Parallel mode: ECP"
+        )
+
+    def test_a_bidirectional_parallel_port_is_said_in_words(self, client, computer):
+        made = survey(
+            client, TAG=computer()["asset_id"], LPT1="0378 BIDIR IRQ7", PORTS_ANSWER="NEW"
+        )
+        card = get(client, "parts", finding(made, "PORTS")["part"])
+        assert card["specs"] == "Ports: Parallel | Parallel mode: bidirectional"
+
+    def test_a_port_whose_chip_the_test_did_not_name_is_counted_and_nothing_more(
+        self, client, computer
+    ):
+        made = survey(
+            client, TAG=computer()["asset_id"], COM1="03F8", LPT1="0378", PORTS_ANSWER="NEW"
+        )
+        card = get(client, "parts", finding(made, "PORTS")["part"])
+        assert card["specs"] == "Ports: Serial, Parallel"
 
     def test_ports_answered_before_are_not_asked_again(self, client, computer):
         machine = computer()
@@ -1210,6 +1235,22 @@ class TestSerialNumbersAndAddresses:
 
 
 # --- part of the machine -----------------------------------------------------------
+
+
+# Two serial ports with a 16550A each and an ECP parallel port, as the port tests say them.
+PORTS_FOUND = {"COM1": "03F8 16550A IRQ4", "COM2": "02F8 16550A IRQ3", "LPT1": "0378 ECP"}
+
+# A Pentium MMX-233 with 64 MiB, as a board on the bench might be run with.
+BENCH_KIT = {
+    "CPU": "PENTIUM",
+    "CPUVENDOR": "GenuineIntel",
+    "CPUSIG": "0543",
+    "CPUKHZ": "233000",
+    "RAMKB": "640",
+    "EXTKB": "64512",
+    "BIOSVENDOR": "AMI",
+    "BIOSDATE": "04/04/93",
+}
 
 
 class TestPartOfTheMachine:
@@ -1289,24 +1330,64 @@ class TestPartOfTheMachine:
         assert "TopBench score" in made["filled"]
         assert made["waiting"] is None
 
-    @pytest.mark.parametrize("recorded", [104, 0])
-    def test_a_score_already_recorded_is_left_alone_and_the_difference_shown(
+    @pytest.mark.parametrize(
+        "recorded",
+        [
+            pytest.param(1049, id="lower"),
+            pytest.param(1084, id="higher by one"),
+            pytest.param(0, id="a nought"),
+        ],
+    )
+    def test_the_newest_surveys_score_is_written_over_the_one_recorded(
         self, client, computer, recorded
     ):
-        """A survey's can be one lower than TopBench's own database gives the same
-        machine, and which to keep is the owner's to say. A nought on file is a score
-        recorded, not a blank."""
+        """Whoever recorded it, and by however little it differs: a survey's can be one
+        lower than TopBench's own database gives the same machine, and is written all the
+        same. A nought on file is a score recorded, not a blank, so it is updated rather
+        than filled in."""
         machine = computer(topbench=recorded)
-        made = survey(client, TAG=machine["asset_id"], TOPBENCH="103")
-        assert get(client, "computers", machine["asset_id"])["topbench"] == recorded
-        assert {"field": "topbench", "recorded": str(recorded), "found": "103"} in made["differs"]
+        made = survey(client, TAG=machine["asset_id"], TOPBENCH="1083")
+        assert get(client, "computers", machine["asset_id"])["topbench"] == 1083
+        assert {
+            "field": "topbench",
+            "recorded": str(recorded),
+            "found": "1083",
+            "how": "updated",
+        } in made["corrected"]
         assert "TopBench score" not in made["filled"]
+        assert not [d for d in made["differs"] if d["field"] == "topbench"]
 
-    def test_the_same_score_again_is_neither_filled_in_nor_a_difference(self, client, computer):
+    def test_the_same_score_again_is_neither_filled_in_updated_nor_a_difference(
+        self, client, computer
+    ):
         machine = computer(topbench=104)
         made = survey(client, TAG=machine["asset_id"], TOPBENCH="104")
         assert "TopBench score" not in made["filled"]
+        assert not [c for c in made["corrected"] if c["field"] == "topbench"]
         assert not [d for d in made["differs"] if d["field"] == "topbench"]
+
+    def test_a_survey_taken_before_a_newer_one_that_ran_topbench_leaves_the_score(
+        self, client, computer
+    ):
+        """Filed late: the newer run has already said what the machine scores now."""
+        machine = computer()
+        survey(client, TAG=machine["asset_id"], TOPBENCH="1083", taken="2026-11-02T09:30:00")
+        late = survey(client, TAG=machine["asset_id"], TOPBENCH="980", taken="2026-11-01T09:30:00")
+        assert get(client, "computers", machine["asset_id"])["topbench"] == 1083
+        assert not [c for c in late["corrected"] if c["field"] == "topbench"]
+        assert not [d for d in late["differs"] if d["field"] == "topbench"]
+
+    def test_a_newer_survey_that_did_not_run_topbench_holds_nothing_back(self, client, computer):
+        machine = computer(topbench=1049)
+        survey(client, TAG=machine["asset_id"], CPU="80286", taken="2026-11-02T09:30:00")
+        survey(client, TAG=machine["asset_id"], TOPBENCH="1083", taken="2026-11-01T09:30:00")
+        assert get(client, "computers", machine["asset_id"])["topbench"] == 1083
+
+    def test_a_survey_taken_after_the_newest_score_is_written(self, client, computer):
+        machine = computer()
+        survey(client, TAG=machine["asset_id"], TOPBENCH="980", taken="2026-11-01T09:30:00")
+        survey(client, TAG=machine["asset_id"], TOPBENCH="1083", taken="2026-11-02T09:30:00")
+        assert get(client, "computers", machine["asset_id"])["topbench"] == 1083
 
     @pytest.mark.parametrize("recorded", [None, 104])
     def test_a_report_with_no_score_leaves_the_field_as_it_was(self, client, computer, recorded):
@@ -1336,6 +1417,7 @@ class TestPartOfTheMachine:
         machine = computer(topbench=104)
         made = survey(client, TAG=machine["asset_id"], TOPBENCH=said)
         assert get(client, "computers", machine["asset_id"])["topbench"] == 104
+        assert not [c for c in made["corrected"] if c["field"] == "topbench"]
         assert not [d for d in made["differs"] if d["field"] == "topbench"]
         blank = computer()
         made = survey(client, TAG=blank["asset_id"], TOPBENCH=said)
@@ -1496,7 +1578,121 @@ class TestPartOfTheMachine:
             PORTS_ANSWER="MACHINE",
         )
         specs = get(client, "parts", board["asset_id"])["specs"]
-        assert "Ports: 2× Serial (16550A), Parallel" in specs
+        assert specs == "Ports: 2× Serial, Parallel | UART: 2× 16550A"
+
+    # The ports, counted in the form's words (MANUAL §23, "The ports.")
+
+    def ports_on_the_board(self, client, computer, part, specs, **ports):
+        """A board on record with `specs`, in a machine whose survey found `ports`,
+        answered as part of the machine: what the board says after, and the survey."""
+        machine = computer()
+        board = part(type="motherboard", model="", computer_id=machine["asset_id"], specs=specs)
+        made = survey(client, TAG=machine["asset_id"], PORTS_ANSWER="MACHINE", **ports)
+        return get(client, "parts", board["asset_id"])["specs"], made
+
+    def test_ports_recorded_as_the_survey_counts_them_get_their_uart_and_mode(
+        self, client, computer, part
+    ):
+        specs, made = self.ports_on_the_board(
+            client, computer, part, "Ports: IDE, Floppy, 2× Serial, Parallel", **PORTS_FOUND
+        )
+        assert specs == (
+            "Ports: IDE, Floppy, 2× Serial, Parallel | UART: 2× 16550A | Parallel mode: ECP"
+        )
+        assert not made["differs"]
+
+    def test_a_board_with_no_serial_or_parallel_port_recorded_gets_the_surveys_after_the_rest(
+        self, client, computer, part
+    ):
+        specs, _ = self.ports_on_the_board(
+            client, computer, part, "Ports: IDE, Floppy", **PORTS_FOUND
+        )
+        assert specs == (
+            "Ports: IDE, Floppy, 2× Serial, Parallel | UART: 2× 16550A | Parallel mode: ECP"
+        )
+
+    def test_a_different_number_of_ports_is_shown_beside_the_record_and_left(
+        self, client, computer, part
+    ):
+        """Compared as like with like: the serial and parallel ports recorded, against
+        the ones found. Nothing is added beside ports that may be other ports."""
+        specs, made = self.ports_on_the_board(
+            client, computer, part, "Ports: IDE, Serial, Parallel", **PORTS_FOUND
+        )
+        assert specs == "Ports: IDE, Serial, Parallel"
+        assert {
+            "field": "Ports",
+            "recorded": "Serial, Parallel",
+            "found": "2× Serial, Parallel",
+        } in made["differs"]
+
+    @pytest.mark.parametrize(
+        ("line", "recorded", "found"),
+        [("UART", "2× 16450", "2× 16550A"), ("Parallel mode", "bidirectional", "ECP")],
+    )
+    def test_a_uart_or_mode_recorded_that_says_something_else_is_shown_beside_it(
+        self, client, computer, part, line, recorded, found
+    ):
+        before = f"Ports: 2× Serial, Parallel | {line}: {recorded}"
+        specs, made = self.ports_on_the_board(client, computer, part, before, **PORTS_FOUND)
+        assert f"{line}: {recorded}" in specs
+        assert {"field": line, "recorded": recorded, "found": found} in made["differs"]
+
+    def test_the_same_chips_in_another_order_are_no_difference(self, client, computer, part):
+        specs, made = self.ports_on_the_board(
+            client,
+            computer,
+            part,
+            "Ports: 2× Serial | UART: 8250, 16550A",
+            COM1="03F8 16550A IRQ4",
+            COM2="02F8 8250 IRQ3",
+        )
+        assert specs == "Ports: 2× Serial | UART: 8250, 16550A"
+        assert not made["differs"]
+
+    def reopened(self, page: str) -> dict[str, str]:
+        """The edit form as a browser posts it straight back, untouched: every box with
+        what it holds, every tick that is ticked, every list at what it has chosen."""
+        form = page[page.index('<form class="editform"') :]
+        form = form[: form.index("</form>")]
+        out: dict[str, str] = {}
+        for tag in re.findall(r"<input\b[^>]*>", form):
+            name = re.search(r'\bname="([^"]+)"', tag)
+            if name is None:
+                continue
+            kind = re.search(r'\btype="([^"]+)"', tag)
+            if kind and kind.group(1) in ("checkbox", "radio") and " checked" not in tag:
+                continue
+            value = re.search(r'\bvalue="([^"]*)"', tag)
+            out.setdefault(name.group(1), unescape(value.group(1)) if value else "")
+        for name, body in re.findall(
+            r'<select\b[^>]*\bname="([^"]+)"[^>]*>(.*?)</select>', form, re.S
+        ):
+            chosen = re.search(r'<option value="([^"]*)"[^>]*\sselected', body)
+            if chosen:
+                out.setdefault(name, unescape(chosen.group(1)))
+        for name, body in re.findall(
+            r'<textarea\b[^>]*\bname="([^"]+)"[^>]*>(.*?)</textarea>', form, re.S
+        ):
+            out.setdefault(name, unescape(body))
+        return out
+
+    @pytest.mark.parametrize("answer", ["MACHINE", "NEW"])
+    def test_the_form_shows_and_saves_the_ports_a_survey_wrote_as_they_are(
+        self, client, computer, part, answer
+    ):
+        """A board's Onboard I/O ports and an I/O card's Ports: saving the form untouched
+        changes nothing, the UART and Parallel mode lines included."""
+        machine = computer()
+        board = part(type="motherboard", model="", computer_id=machine["asset_id"])
+        made = survey(client, TAG=machine["asset_id"], PORTS_ANSWER=answer, **PORTS_FOUND)
+        tag = board["asset_id"] if answer == "MACHINE" else finding(made, "PORTS")["part"]
+        before = get(client, "parts", tag)["specs"]
+        assert "Ports: 2× Serial, Parallel" in before
+        page = client.get(f"/parts/{tag}/edit").text
+        r = client.post(f"/parts/{tag}/edit", data=self.reopened(page), follow_redirects=False)
+        assert r.status_code == 303, r.text
+        assert get(client, "parts", tag)["specs"] == before
 
     def test_anything_else_built_in_gets_a_line_of_its_own(self, client, computer, part):
         machine = computer()
@@ -1529,14 +1725,46 @@ class TestPartOfTheMachine:
         assert got["condition"] == "Working"
 
     @pytest.mark.parametrize("typed", ["its tag", "B"])
-    def test_a_motherboard_on_its_own_is_given_no_topbench_score(self, client, part, typed):
-        """The score is the whole machine's, and a board on the bench is tested with
-        whatever processor and memory were to hand."""
+    def test_a_motherboard_on_its_own_keeps_its_score_with_what_it_ran_with(
+        self, client, part, typed
+    ):
+        """The score is the whole machine's, and a board on the bench runs with whatever
+        processor and memory are to hand, so its line says which."""
         tag = part(type="motherboard")["asset_id"] if typed == "its tag" else "NEW BOARD"
-        made = survey(client, TAG=tag, TOPBENCH="104", BIOSVENDOR="AMI", BIOSDATE="04/04/93")
-        assert get(client, "parts", made["machine"])["type"] == "motherboard"
-        assert "TopBench score" not in made["filled"]
-        assert not [d for d in made["differs"] if d["field"] == "topbench"]
+        made = survey(client, TAG=tag, TOPBENCH="1051", **BENCH_KIT)
+        board = get(client, "parts", made["machine"])
+        assert board["type"] == "motherboard"
+        assert "TopBench: 1051 (Intel Pentium MMX-233, 64 MiB)" in board["specs"]
+        assert "TopBench score" in made["filled"]
+
+    def test_a_bare_boards_score_is_the_newest_surveys(self, client, part):
+        board = part(type="motherboard", specs="TopBench: 1049 (Intel Pentium MMX-233, 64 MiB)")
+        made = survey(client, TAG=board["asset_id"], TOPBENCH="1051", **BENCH_KIT)
+        specs = get(client, "parts", board["asset_id"])["specs"]
+        assert "TopBench: 1051 (Intel Pentium MMX-233, 64 MiB)" in specs
+        assert "1049" not in specs
+        assert {
+            "field": "TopBench",
+            "recorded": "1049 (Intel Pentium MMX-233, 64 MiB)",
+            "found": "1051 (Intel Pentium MMX-233, 64 MiB)",
+            "how": "updated",
+        } in made["corrected"]
+
+    def test_a_bare_board_surveyed_late_keeps_the_newer_score(self, client, part):
+        board = part(type="motherboard")
+        tag = board["asset_id"]
+        survey(client, TAG=tag, TOPBENCH="1051", taken="2026-11-02T09:30:00", **BENCH_KIT)
+        survey(client, TAG=tag, TOPBENCH="980", taken="2026-11-01T09:30:00", **BENCH_KIT)
+        assert "TopBench: 1051 " in get(client, "parts", tag)["specs"]
+
+    def test_a_board_fitted_in_a_machine_leaves_the_score_to_the_machine(
+        self, client, computer, part
+    ):
+        machine = computer()
+        board = part(type="motherboard", computer_id=machine["asset_id"])
+        survey(client, TAG=machine["asset_id"], TOPBENCH="1051", **BENCH_KIT)
+        assert get(client, "computers", machine["asset_id"])["topbench"] == 1051
+        assert "TopBench" not in get(client, "parts", board["asset_id"])["specs"]
 
 
 # --- the motherboard ----------------------------------------------------------------
@@ -1910,6 +2138,163 @@ class TestAPartOfItsOwn:
         assert survey(client, TAG=machine["asset_id"], **DISK)["waiting"] == "machine"
         assert get(client, "parts", disk["asset_id"])["computer_id"] == other["asset_id"]
 
+    def test_a_part_in_another_machine_is_not_written_to_either(self, client, computer, part):
+        """It waits for you, and changes nothing."""
+        other = computer()
+        disk = part(
+            type="storage",
+            model="",
+            serial="QX123",
+            computer_id=other["asset_id"],
+            specs="Kind: Hard disk",
+        )
+        machine = computer()
+        made = survey(client, TAG=machine["asset_id"], **DISK)
+        got = get(client, "parts", disk["asset_id"])
+        assert (got["model"], got["specs"]) == ("", "Kind: Hard disk")
+        assert finding(made, "DISK1")["answer"] is None
+
+    # Filled in however it was answered (MANUAL §23, "A part of its own")
+
+    def test_a_part_fitted_here_and_known_by_its_serial_number_is_filled_in(
+        self, client, with_disk
+    ):
+        machine, disk = with_disk()
+        survey(client, TAG=machine["asset_id"], **DISK)
+        assert get(client, "parts", disk["asset_id"])["specs"] == (
+            "Kind: Hard disk | Interface: IDE | Capacity: 1032 MiB | CHS: 2097/16/63"
+        )
+
+    def test_a_part_linked_by_its_tag_at_the_machine_is_filled_in(self, client, computer, part):
+        machine = computer()
+        disk = part(type="storage", model="Fireball 1080AT", specs="Kind: Hard disk")
+        survey(client, TAG=machine["asset_id"], DISK1_ANSWER=disk["asset_id"], **DISK)
+        specs = get(client, "parts", disk["asset_id"])["specs"]
+        assert "Capacity: 1032 MiB" in specs and "CHS: 2097/16/63" in specs
+
+    def test_a_part_moved_in_from_a_shelf_is_filled_in(self, client, computer, part):
+        machine = computer()
+        shelf = location(client, "Shelf 2", "shelf")
+        disk = part(type="storage", serial="QX123", location=shelf["asset_id"])
+        survey(client, TAG=machine["asset_id"], **DISK)
+        assert "CHS: 2097/16/63" in get(client, "parts", disk["asset_id"])["specs"]
+
+    def test_a_part_known_by_an_answer_remembered_is_filled_in(self, client, computer, part):
+        """A disk with no serial number, known the next time by its size in the same
+        machine, and filled in where its record has lost what the first survey wrote."""
+        machine = computer()
+        mfm = {"DISK1_TYPE": "BIOS", "DISK1_CHS": "615/4/17", "DISK1_KB": "20910"}
+        disk = part(type="storage", model="ST-225", specs="Kind: Hard disk")
+        survey(client, TAG=machine["asset_id"], DISK1_ANSWER=disk["asset_id"], **mfm)
+        r = client.patch(f"/api/parts/{disk['asset_id']}", json={"specs": "Kind: Hard disk"})
+        assert r.status_code == 200, r.text
+        again = survey(client, TAG=machine["asset_id"], **mfm)
+        assert finding(again, "DISK1")["part"] == disk["asset_id"]
+        assert "CHS: 615/4/17" in get(client, "parts", disk["asset_id"])["specs"]
+
+    def test_a_part_joined_with_link_on_the_surveys_page_is_filled_in(self, client, computer, part):
+        machine = computer()
+        disk = part(
+            type="storage", model="Fireball 1080AT", specs="Kind: Hard disk | Interface: IDE"
+        )
+        made = survey(client, TAG=machine["asset_id"], **DISK)
+        r = answer(client, made, "DISK1", "link", tag=disk["asset_id"])
+        assert r.status_code == 303, r.text
+        assert "CHS: 2097/16/63" in get(client, "parts", disk["asset_id"])["specs"]
+        assert f"{disk['asset_id']}'s capacity and geometry" in read(client, made["id"])["filled"]
+
+    def test_a_part_on_a_bench_is_filled_in_and_left_where_it_is(
+        self, client, computer, bench_card
+    ):
+        card, bench = bench_card()
+        made = survey(client, TAG=computer()["asset_id"], PCI1="10EC:8029 0200", **NIC)
+        got = get(client, "parts", card["asset_id"])
+        assert finding(made, "NIC")["bench"] is True
+        assert got["location"] == bench["asset_id"]
+        assert got["specs"] == "Chip: Realtek RTL-8029(AS) | Interface: PCI"
+
+    def test_nothing_a_parts_record_says_is_changed(self, client, computer, part):
+        machine = computer()
+        disk = part(
+            type="storage",
+            manufacturer="Quantum",
+            model="Fireball 1080AT",
+            serial="QX123",
+            computer_id=machine["asset_id"],
+            specs="Kind: Hard disk | Interface: IDE | Capacity: 1 GB | CHS: 2100/16/63",
+        )
+        made = survey(client, TAG=machine["asset_id"], **DISK)
+        got = get(client, "parts", disk["asset_id"])
+        assert (got["manufacturer"], got["model"]) == ("Quantum", "Fireball 1080AT")
+        assert got["specs"] == disk["specs"]
+        assert not [w for w in made["filled"] if w.startswith(disk["asset_id"])]
+
+    def test_a_part_with_neither_maker_nor_model_is_named_as_a_new_one_would_be(
+        self, client, computer, part
+    ):
+        machine = computer()
+        card = part(type="video", model="", computer_id=machine["asset_id"])
+        survey(
+            client,
+            TAG=machine["asset_id"],
+            VIDEO="VGA",
+            VIDEO_CHIP="TSENG 40",
+            VIDEO_ANSWER=card["asset_id"],
+        )
+        got = get(client, "parts", card["asset_id"])
+        assert (got["manufacturer"], got["model"]) == ("Tseng Labs", "ET4000")
+
+    @pytest.mark.parametrize(
+        ("maker", "model"), [("Diamond", ""), ("", "SpeedStar"), ("Diamond", "SpeedStar")]
+    )
+    def test_a_part_with_a_maker_or_a_model_keeps_its_name(
+        self, client, computer, part, maker, model
+    ):
+        machine = computer()
+        card = part(type="video", manufacturer=maker, model=model, computer_id=machine["asset_id"])
+        survey(
+            client,
+            TAG=machine["asset_id"],
+            VIDEO="VGA",
+            VIDEO_CHIP="TSENG 40",
+            VIDEO_ANSWER=card["asset_id"],
+        )
+        got = get(client, "parts", card["asset_id"])
+        assert (got["manufacturer"], got["model"]) == (maker, model)
+
+    def test_a_disk_with_no_model_gets_the_one_it_gives_itself(self, client, computer, part):
+        machine = computer()
+        disk = part(
+            type="storage",
+            manufacturer="Quantum",
+            model="",
+            serial="QX123",
+            computer_id=machine["asset_id"],
+        )
+        survey(client, TAG=machine["asset_id"], **DISK)
+        got = get(client, "parts", disk["asset_id"])
+        assert (got["manufacturer"], got["model"]) == ("Quantum", "QUANTUM FIREBALL1080A")
+
+    def test_the_survey_says_what_it_filled_in_on_each_part(self, client, with_disk):
+        machine, disk = with_disk()
+        made = survey(client, TAG=machine["asset_id"], **DISK)
+        assert f"{disk['asset_id']}'s capacity and geometry" in made["filled"]
+
+    def test_the_parts_own_history_says_so_dated_with_the_survey(self, client, with_disk):
+        machine, disk = with_disk()
+        survey(client, TAG=machine["asset_id"], taken="2026-11-01T09:30:00", **DISK)
+        (line,) = lines(client, disk["asset_id"], "survey")
+        assert line["message"] == (
+            f"Filled in capacity and geometry in a survey of {machine['asset_id']}."
+        )
+        assert line["created_at"].startswith("2026-11-01T09:30")
+
+    def test_a_part_with_nothing_to_fill_in_has_no_line(self, client, with_disk):
+        machine, disk = with_disk()
+        survey(client, TAG=machine["asset_id"], **DISK)
+        survey(client, TAG=machine["asset_id"], **DISK)
+        assert len(lines(client, disk["asset_id"], "survey")) == 1
+
     def test_a_disk_that_cannot_say_which_one_it_is_is_known_by_its_size_in_the_same_machine(
         self, client, computer
     ):
@@ -1920,6 +2305,159 @@ class TestAPartOfItsOwn:
         again = survey(client, TAG=machine["asset_id"], **mfm)
         assert finding(again, "DISK1")["part"] == finding(first, "DISK1")["part"]
         assert len(parts_in(client, machine["asset_id"])) == 1
+
+
+class TestWhatAPartSaysAboutItself:
+    """Written into a new part's record, and into the record of a part the register has
+    wherever that record has nothing (MANUAL §23, "A part of its own")."""
+
+    def made(self, client, computer, thing, **keys) -> dict:
+        """The new part a survey made of `thing`, answered N at the machine."""
+        made = survey(client, TAG=computer()["asset_id"], **{f"{thing}_ANSWER": "NEW"}, **keys)
+        return get(client, "parts", finding(made, thing)["part"])
+
+    def test_a_video_card_by_its_chips_registers_with_its_type(self, client, computer):
+        card = self.made(client, computer, "VIDEO", VIDEO="VGA", VIDEO_CHIP="TSENG 40")
+        assert card["specs"] == "Chip: Tseng Labs ET4000 | Type: VGA"
+
+    def test_a_video_card_on_the_pci_bus_with_its_interface(self, client, computer):
+        card = self.made(client, computer, "VIDEO", VIDEO="VGA", PCI1="1013:00B8 0300")
+        assert card["specs"] == "Chip: Cirrus Logic GD 5446 | Interface: PCI | Type: VGA"
+
+    # 8086:7191 is the 440BX's bridge to its AGP slot. A card in that slot is seen on the
+    # PCI bus like any other, so the survey cannot say which of the two it is in.
+    AGP_BRIDGE = "8086:7191 0604"
+
+    def test_a_video_card_on_a_board_with_a_bridge_to_a_second_bus_has_no_interface(
+        self, client, computer
+    ):
+        card = self.made(
+            client, computer, "VIDEO", VIDEO="VGA", PCI1=self.AGP_BRIDGE, PCI2="1013:00B8 0300"
+        )
+        assert card["specs"] == "Chip: Cirrus Logic GD 5446 | Type: VGA"
+
+    def test_any_other_card_on_that_board_keeps_its_interface(self, client, computer):
+        card = self.made(
+            client, computer, "NIC", PCI1=self.AGP_BRIDGE, PCI2="10EC:8029 0200", **NIC
+        )
+        assert card["specs"] == "Chip: Realtek RTL-8029(AS) | Interface: PCI"
+
+    @pytest.mark.parametrize(
+        ("said", "written"),
+        [
+            ("MDA", "MDA"),
+            ("HGC", "Hercules"),
+            ("HGCPLUS", "Hercules Plus"),
+            ("INCOLOR", "Hercules InColor"),
+            ("CGA", "CGA"),
+            ("EGA", "EGA"),
+            ("MCGA", "MCGA"),
+            ("PGA", "PGA"),
+        ],
+    )
+    def test_a_video_cards_type_is_the_bioss(self, client, computer, said, written):
+        card = self.made(client, computer, "VIDEO", VIDEO=said)
+        assert card["specs"] == f"Type: {written}"
+
+    def test_a_video_card_the_bios_cannot_name_has_no_type(self, client, computer):
+        card = self.made(client, computer, "VIDEO", VIDEO="UNKNOWN")
+        assert card["specs"] == ""
+
+    def test_a_network_card_on_the_pci_bus_with_its_chip_and_interface(self, client, computer):
+        card = self.made(client, computer, "NIC", PCI1="10EC:8029 0200", **NIC)
+        assert card["specs"] == "Chip: Realtek RTL-8029(AS) | Interface: PCI"
+
+    def test_a_network_card_off_the_pci_bus_says_nothing_of_its_chip(self, client, computer):
+        card = self.made(client, computer, "NIC", **NIC)
+        assert card["specs"] == ""
+
+    def test_any_other_card_on_the_pci_bus_with_its_chip_and_interface(self, client, computer):
+        card = self.made(client, computer, "PCI1", PCI1="1274:1371 0401")
+        assert card["specs"] == "Chip: Ensoniq ES1371 AudioPCI | Interface: PCI"
+
+    def test_a_sound_blaster_with_its_address_and_dsp_version(self, client, computer):
+        card = self.made(client, computer, "SOUND", SOUND="220 3.02")
+        assert card["specs"] == "Address: 220h | DSP: 3.02"
+
+    def test_a_sound_blaster_16_with_its_mpu_401s_address_too(self, client, computer):
+        card = self.made(client, computer, "SOUND", SOUND="220 4.13", MPU="330")
+        assert card["specs"] == "Address: 220h, 330h | DSP: 4.13"
+
+    def test_an_adlib_with_its_address(self, client, computer):
+        card = self.made(client, computer, "ADLIB", ADLIB="388")
+        assert card["specs"] == "Address: 388h"
+
+    def test_an_ultrasound_with_its_address_and_memory(self, client, computer):
+        card = self.made(client, computer, "GUS", GUS="0240 1024")
+        assert card["specs"] == "Address: 240h | Memory: 1 MiB"
+
+    def test_an_mpu_401_with_its_address(self, client, computer):
+        card = self.made(client, computer, "MPU", MPU="0330")
+        assert card["specs"] == "Address: 330h"
+
+    def test_a_plug_and_play_sound_card_with_each_address_it_answers_at(self, client, computer):
+        """And the Sound Blaster it answers as, found at one of them."""
+        card = self.made(client, computer, "PNP1", SOUND="220 4.16", **AWE64)
+        assert card["specs"] == "Address: 220h, 330h, 388h | DSP: 4.16"
+
+    def test_expanded_memory_with_its_size(self, client, computer):
+        card = self.made(client, computer, "EMS", CPU="80286", EMS_KB="2048")
+        assert card["specs"] == "Size: 2 MiB"
+
+    def test_a_card_the_register_has_keeps_what_it_says_and_gains_the_rest(
+        self, client, computer, part
+    ):
+        machine = computer()
+        card = part(
+            type="video",
+            manufacturer="Diamond",
+            model="SpeedStar 24",
+            computer_id=machine["asset_id"],
+            specs="Chip: ET4000AX | Memory: 1 MiB",
+        )
+        made = survey(
+            client,
+            TAG=machine["asset_id"],
+            VIDEO="VGA",
+            VIDEO_CHIP="TSENG 40",
+            VIDEO_ANSWER=card["asset_id"],
+        )
+        assert get(client, "parts", card["asset_id"])["specs"] == (
+            "Chip: ET4000AX | Memory: 1 MiB | Type: VGA"
+        )
+        assert f"{card['asset_id']}'s type" in made["filled"]
+
+    def test_a_floppy_drive_the_register_has_gains_its_kind_bay_and_size(
+        self, client, computer, part
+    ):
+        machine = computer()
+        drive = part(type="storage", manufacturer="TEAC", model="FD-235HF")
+        survey(client, TAG=machine["asset_id"], FLOPPY1_ANSWER=drive["asset_id"], **FLOPPY)
+        specs = get(client, "parts", drive["asset_id"])["specs"]
+        assert "Kind: Floppy/Gotek" in specs
+        assert 'Media: 3.5"' in specs and "Size: 1.44MB" in specs
+
+    def test_an_io_card_the_register_has_gains_its_ports_by_the_same_rules(
+        self, client, computer, part
+    ):
+        machine = computer()
+        card = part(
+            type="io",
+            model="Multi I/O",
+            computer_id=machine["asset_id"],
+            specs="Ports: IDE, Floppy, 2× Serial, Parallel",
+        )
+        survey(
+            client,
+            TAG=machine["asset_id"],
+            COM1="03F8 16550A IRQ4",
+            COM2="02F8 16550A IRQ3",
+            LPT1="0378 ECP",
+            PORTS_ANSWER=card["asset_id"],
+        )
+        assert get(client, "parts", card["asset_id"])["specs"] == (
+            "Ports: IDE, Floppy, 2× Serial, Parallel | UART: 2× 16550A | Parallel mode: ECP"
+        )
 
 
 # --- who made it, from its BIOS ------------------------------------------------------
@@ -3191,6 +3729,21 @@ class TestInTheHistory:
         (line,) = lines(client, machine["asset_id"], "survey")
         assert "Filled in CPU and TopBench score." in line["message"]
         assert "21" not in line["message"]
+
+    def test_an_updated_score_is_said_to_be_one(self, client, computer):
+        """Not a fill, and not a correction either: the score recorded was not wrong
+        when it was written."""
+        machine = computer(topbench=1049)
+        survey(client, TAG=machine["asset_id"], TOPBENCH="1083")
+        (line,) = lines(client, machine["asset_id"], "survey")
+        assert "Updated TopBench score from 1049 to 1083." in line["message"]
+        assert "Filled in" not in line["message"] and "Corrected" not in line["message"]
+
+    def test_a_part_filled_in_is_named_by_its_tag_with_what_was_filled_in(self, client, with_disk):
+        machine, disk = with_disk()
+        survey(client, TAG=machine["asset_id"], **DISK)
+        (line,) = lines(client, machine["asset_id"], "survey")
+        assert f"Filled in {disk['asset_id']}'s capacity and geometry." in line["message"]
 
     def test_a_correction_is_said_to_be_one(self, client, computer):
         """Not a fill: the total was there, and the survey changed it."""
