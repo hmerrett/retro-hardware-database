@@ -1172,7 +1172,8 @@ class Survey(Base):
     filled: Mapped[str] = mapped_column(Text, nullable=False)
     differs: Mapped[str] = mapped_column(Text, nullable=False)
     # What it changed that was already recorded, which is neither of the two above: the
-    # one memory total an older survey wrote short (ADR-0054). Empty for every survey
+    # one memory total an older survey wrote short (ADR-0054), and a TopBench score it
+    # wrote over an older one (ADR-0058, marked `how: updated`). Empty for every survey
     # taken before there was such a thing.
     corrected: Mapped[str] = mapped_column(Text, nullable=False, server_default="[]")
     # The motherboard its board tests were of, and what they said: PASS, FAIL, or empty

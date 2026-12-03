@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3563 behaviours, from 100 files.*
+*3618 behaviours, from 100 files.*
 
 
 ## A barcode takes the room the words leave
@@ -166,7 +166,7 @@ Regenerate with:
 
 ## A machine that reports itself
 
-*test_a_machine_that_reports_itself.py — 342 behaviours*
+*test_a_machine_that_reports_itself.py — 392 behaviours*
 
 
 **What it takes**
@@ -214,6 +214,7 @@ Regenerate with:
 - the answer says how the tests went in the historys words  
   The tests' own names keep their capitals: RAM, not ram.
 - the answer says what the survey corrected
+- the answer says what the survey updated
 
 **Labels for what is new**
 
@@ -343,7 +344,10 @@ Regenerate with:
 - a gravis ultrasound is named as itself
 - an mpu 401 is asked its make
 - a sound blaster 16s mpu 401 is that cards
-- the ports say each serial ports chip and each parallel ports mode
+- the ports say each serial ports chip and each parallel ports mode  
+  On lines of their own, beside the ports counted in the form's words.
+- a bidirectional parallel port is said in words
+- a port whose chip the test did not name is counted and nothing more
 - ports answered before are not asked again
 
 **Serial numbers and addresses**
@@ -366,9 +370,13 @@ Regenerate with:
   So a machine surveyed with its turbo switched off is written at its slower speed.
 - a topbench score is filled in where none is recorded  
   Nobody is asked: it is part of the machine.
-- a score already recorded is left alone and the difference shown  
-  A survey's can be one lower than TopBench's own database gives the same machine, and which to keep is the owner's to say.
-- the same score again is neither filled in nor a difference
+- the newest surveys score is written over the one recorded  
+  Whoever recorded it, and by however little it differs: a survey's can be one lower than TopBench's own database gives the same machine, and is written all the same.
+- the same score again is neither filled in updated nor a difference
+- a survey taken before a newer one that ran topbench leaves the score  
+  Filed late: the newer run has already said what the machine scores now.
+- a newer survey that did not run topbench holds nothing back
+- a survey taken after the newest score is written
 - a report with no score leaves the field as it was  
   TopBench was not run, so there is nothing to fill in and nothing to differ from.
 - a score the form would refuse is ignored
@@ -392,11 +400,22 @@ Regenerate with:
 - otherwise the bios goes on the motherboard
 - the chipset a later pc names goes on the motherboard
 - ports answered as part of the machine go on the motherboard
+- ports recorded as the survey counts them get their uart and mode
+- a board with no serial or parallel port recorded gets the surveys after the rest
+- a different number of ports is shown beside the record and left  
+  Compared as like with like: the serial and parallel ports recorded, against the ones found.
+- a uart or mode recorded that says something else is shown beside it
+- the same chips in another order are no difference
+- the form shows and saves the ports a survey wrote as they are  
+  A board's Onboard I/O ports and an I/O card's Ports: saving the form untouched changes nothing, the UART and Parallel mode lines included.
 - anything else built in gets a line of its own
 - with no motherboard on record the answer is kept and nothing written
 - a bare motherboard gets what belongs to a board
-- a motherboard on its own is given no topbench score  
-  The score is the whole machine's, and a board on the bench is tested with whatever processor and memory were to hand.
+- a motherboard on its own keeps its score with what it ran with  
+  The score is the whole machine's, and a board on the bench runs with whatever processor and memory are to hand, so its line says which.
+- a bare boards score is the newest surveys
+- a bare board surveyed late keeps the newer score
+- a board fitted in a machine leaves the score to the machine
 
 **The motherboard**
 
@@ -446,8 +465,47 @@ Regenerate with:
 - a part kept on a shelf is moved into the machine by survey
 - a part kept nowhere is moved into the machine
 - a part in another machine is never taken out
+- a part in another machine is not written to either  
+  It waits for you, and changes nothing.
+- a part fitted here and known by its serial number is filled in
+- a part linked by its tag at the machine is filled in
+- a part moved in from a shelf is filled in
+- a part known by an answer remembered is filled in  
+  A disk with no serial number, known the next time by its size in the same machine, and filled in where its record has lost what the first survey wrote.
+- a part joined with link on the surveys page is filled in
+- a part on a bench is filled in and left where it is
+- nothing a parts record says is changed
+- a part with neither maker nor model is named as a new one would be
+- a part with a maker or a model keeps its name
+- a disk with no model gets the one it gives itself
+- the survey says what it filled in on each part
+- the parts own history says so dated with the survey
+- a part with nothing to fill in has no line
 - a disk that cannot say which one it is is known by its size in the same machine  
   An MFM disk seen only through the BIOS, answered like a card.
+
+**What A part says about itself**
+
+- a video card by its chips registers with its type
+- a video card on the pci bus with its interface
+- a video card on a board with a bridge to a second bus has no interface
+- any other card on that board keeps its interface
+- a video cards type is the bioss
+- a video card the bios cannot name has no type
+- a network card on the pci bus with its chip and interface
+- a network card off the pci bus says nothing of its chip
+- any other card on the pci bus with its chip and interface
+- a sound blaster with its address and dsp version
+- a sound blaster 16 with its mpu 401s address too
+- an adlib with its address
+- an ultrasound with its address and memory
+- an mpu 401 with its address
+- a plug and play sound card with each address it answers at  
+  And the Sound Blaster it answers as, found at one of them.
+- expanded memory with its size
+- a card the register has keeps what it says and gains the rest
+- a floppy drive the register has gains its kind bay and size
+- an io card the register has gains its ports by the same rules
 
 **Who made it from its bios**
 
@@ -628,6 +686,9 @@ Regenerate with:
 - the line says every test passed and what was filled in
 - a topbench score filled in is named with the rest  
   Named, as everything filled in is, and not given: the score is on the machine's own page.
+- an updated score is said to be one  
+  Not a fill, and not a correction either: the score recorded was not wrong when it was written.
+- a part filled in is named by its tag with what was filled in
 - a correction is said to be one  
   Not a fill: the total was there, and the survey changed it.
 - the line says how many tests failed and which
@@ -3948,7 +4009,7 @@ Regenerate with:
 
 ## Migrations
 
-*test_migrations.py — 39 behaviours*
+*test_migrations.py — 42 behaviours*
 
 - upgrade head on empty database  
   A fresh database migrates cleanly to head.
@@ -4015,6 +4076,11 @@ Regenerate with:
 - 0053 leaves restored working and a word outside the list
 - 0053 can be downgraded and upgraded again  
   Down, the conditions it raised are left: what they were is kept nowhere.
+- 0054 counts the ports in the forms words and moves chips and modes to lines  
+  ADR-0059: what each port said goes on a UART or a Parallel mode line, after the lines the part already had, and the ports of one name are counted together.
+- 0054 leaves ports already in the forms words
+- 0054 can be downgraded and upgraded again  
+  Down, the ports stay in the form's words: nothing was lost in writing them so.
 
 
 ## Model pages
@@ -6134,7 +6200,7 @@ Regenerate with:
 
 ## The surveys page
 
-*test_the_surveys_page.py — 44 behaviours*
+*test_the_surveys_page.py — 46 behaviours*
 
 
 **Reading it**
@@ -6184,6 +6250,8 @@ Regenerate with:
 - it shows the text in each rom
 - it shows what was read that differs from the record
 - it shows what the survey corrected
+- it shows a topbench score it changed
+- it shows what it filled in on each part
 - it shows what was expected and not found
 - delete removes a survey and keeps what it filled in
 - delete keeps what it corrected

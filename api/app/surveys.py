@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import NamedTuple, TypedDict, cast
 
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from . import (
@@ -1260,22 +1261,104 @@ _UARTS = {"8250": "8250", "16450": "16450", "16550": "16550", "16550A": "16550A"
 _LPT_MODES = {"ECP": "ECP", "BIDIR": "bidirectional"}
 
 
-def _ports_spec(keys: Mapping[str, str]) -> str:
-    """The ports for a board's or an I/O card's Ports: how many of each, with the chip
-    or the mode where a test said, one entry to each (`2x Serial (16550A), 1x Parallel
-    (ECP)`). The entries are counted, so a comma never goes inside one."""
-    counted: dict[tuple[str, str], int] = {}
-    for word, said_by in (("COM", _UARTS), ("LPT", _LPT_MODES)):
-        for k in sorted(keys):
-            if not re.match(rf"^{word}\d+$", k) or not keys[k].strip():
-                continue
-            words = keys[k].upper().split()
-            what = said_by.get(words[1], "") if len(words) > 1 else ""
-            name = "Serial" if word == "COM" else "Parallel"
-            counted[name, what] = counted.get((name, what), 0) + 1
-    return ", ".join(
-        f"{n}x {name}" + (f" ({what})" if what else "") for (name, what), n in counted.items()
-    )
+def _counted(words: Iterable[str]) -> list[tuple[str, int]]:
+    """Each word with how many times it comes, in the order it first came."""
+    counts: dict[str, int] = {}
+    for word in words:
+        counts[word] = counts.get(word, 0) + 1
+    return list(counts.items())
+
+
+def _ports_lines(keys: Mapping[str, str]) -> list[tuple[str, str]]:
+    """The ports for a board's Onboard I/O ports or an I/O card's Ports, in the words
+    the forms count them in (`2× Serial, Parallel`), and what the port tests said of
+    each on a line of its own: `UART` for the serial ports' chips (`2× 16550A`) and
+    `Parallel mode` for the parallel ports' (ADR-0059). Not inside the entries, as
+    `Serial (16550A)`: neither form knows that as a port, so an I/O card's read it as
+    letter codes and a board's grid dropped it."""
+    ports: list[tuple[str, int]] = []
+    lines: list[tuple[str, str]] = []
+    for word, name, line, said_by in (
+        ("COM", "Serial", "UART", _UARTS),
+        ("LPT", "Parallel", "Parallel mode", _LPT_MODES),
+    ):
+        said = [keys.get(f"{word}{n}", "").upper().split() for n in _numbers(keys, word)]
+        said = [words for words in said if words]
+        if said:
+            ports.append((name, len(said)))
+        what = [said_by[words[1]] for words in said if len(words) > 1 and words[1] in said_by]
+        if what:
+            lines.append((line, entry.format_counts(_counted(what))))
+    if not ports:
+        return []
+    return [("Ports", entry.format_counts(ports)), *lines]
+
+
+# A port list's entries as the forms count them (`2× Serial`), read as they are written
+# whatever the words, since a list typed by hand may name what no form does.
+_COUNT = re.compile(r"^\s*(?:(\d+)\s*[×x]\s*)?(.+?)\s*$")
+
+
+def _port_counts(value: str) -> list[tuple[str, int]]:
+    out = []
+    for item in value.split(","):
+        if item.strip() and (m := _COUNT.match(item)) is not None:
+            out.append((m.group(2), int(m.group(1) or 1)))
+    return out
+
+
+def _same_counts(a: str, b: str) -> bool:
+    """Whether two counted lists say the same, in whatever order."""
+
+    def tally(value: str) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for name, n in _port_counts(value):
+            out[name.lower()] = out.get(name.lower(), 0) + n
+        return out
+
+    return tally(a) == tally(b)
+
+
+def _merge_ports(
+    specs: str, keys: Mapping[str, str]
+) -> tuple[str, list[str], list[dict[str, str]]]:
+    """The ports the survey found, written into a board's or an I/O card's specs by
+    ADR-0059's rules, as (the specs, the lines written, what differs). With no serial or
+    parallel port recorded, the survey's go after the rest; with as many as it found,
+    each is kept, and its UART and Parallel mode lines are added where missing; with a
+    different number, nothing is added, and the difference is shown. A UART or Parallel
+    mode line recorded that says something else is shown either way."""
+    found = dict(_ports_lines(keys))
+    if not found:
+        return specs, [], []
+    have = {k.lower(): v for k, v in entry.parse_specs(specs) if k}
+    recorded = have.get("ports", "")
+    ours = [(name, n) for name, n in _port_counts(recorded) if name in ("Serial", "Parallel")]
+    written: list[str] = []
+    differs: list[dict[str, str]] = []
+    same = True
+    if not ours:
+        specs = entry.merge_spec(
+            specs, "Ports", ", ".join(filter(None, (recorded, found["Ports"])))
+        )
+        written.append("Ports")
+    elif not _same_counts(entry.format_counts(ours), found["Ports"]):
+        same = False
+        differs.append(
+            {"field": "Ports", "recorded": entry.format_counts(ours), "found": found["Ports"]}
+        )
+    for line in ("UART", "Parallel mode"):
+        if line not in found:
+            continue
+        if have.get(line.lower()):
+            if not _same_counts(have[line.lower()], found[line]):
+                differs.append(
+                    {"field": line, "recorded": have[line.lower()], "found": found[line]}
+                )
+        elif same:
+            specs = entry.merge_spec(specs, line, found[line])
+            written.append(line)
+    return specs, written, differs
 
 
 def name_of(keys: Mapping[str, str], f: Finding, texts: Mapping[str, list[str]]) -> str:
@@ -1539,6 +1622,12 @@ def identify(db: Session, keys: Mapping[str, str], found: list[Finding], t: tree
 # --- taking a report --------------------------------------------------------------------------
 
 
+# What a survey changed that was recorded but not wrong: the newest TopBench score over
+# an older one (ADR-0058). Said "Updated", where a memory total it put right is
+# "Corrected".
+UPDATED = "updated"
+
+
 @dataclass
 class Filing:
     """What filing one survey did, for the receipt, the history line and the labels."""
@@ -1546,7 +1635,8 @@ class Filing:
     filled: list[str] = field(default_factory=list)
     differs: list[dict[str, str]] = field(default_factory=list)
     # What it changed that was recorded, as a difference is kept: the field, what was
-    # recorded and what was read (ADR-0054).
+    # recorded and what was read (ADR-0054); and `how`, UPDATED, for a TopBench score,
+    # which was not wrong when it was written (ADR-0058).
     corrected: list[dict[str, str]] = field(default_factory=list)
     made: list[tuple[str, str]] = field(default_factory=list)
     # "Verified." or "No longer verified.", where the survey changed that of the thing it
@@ -1726,6 +1816,7 @@ def _apply(
     # the answer just given for it.
     board = subject if isinstance(subject, Part) else _board_of(db, tree.load(db), machine)
     _fill(db, s, keys, found, subject, board, texts, done)
+    _fill_parts(db, s, keys, found, texts, done)
     _condition(keys, subject, done)
     tested = _tested_board(db, found, subject, board, machine)
     done.verified = _point_board_tests(db, s, tested, keys, done, own_line=True)
@@ -1784,8 +1875,6 @@ def _identified(
     if part is not None:
         _identify_part(part, f)
         _place(db, f, part, machine, who, t)
-        if f["answer"] == PART and not f["bench"] and f["kind"] in ("disk", "drive"):
-            _fill_disk(db, part, keys, f)
         return True
     row = seen_row(db, f["id_kind"], f["identifier"])
     if row is not None and row.answer in (MACHINE, OUT) and row.answer in f["fits"]:
@@ -1925,7 +2014,6 @@ def _answer_drives(
             f["answer"], f["part"] = claimed
             if (part := _part(db, f["part"])) is not None:
                 _identify_part(part, f)
-                _fill_disk(db, part, keys, f)
         if not f["identifier"] and f["answer"] is not None:
             remember(db, machine, f)
 
@@ -2027,71 +2115,19 @@ def _new_part(
     run with. What was typed at the machine for one that names nothing is its name
     instead. A part the survey is about is dated with it (`taken`), as a machine is."""
     part = Part(asset_id=next_asset_id(db), type=f["ptype"] or "other")
+    part.manufacturer, part.model = _made_as(keys, f, texts or {})
     if f["kind"] == "board":
-        # Named by the computer maker whose BIOS is on it, unless its SMBIOS tables or
-        # what was typed name it, below; its BIOS and chipset are written on it when
-        # the survey fills what is empty.
-        part.manufacturer = bios_maker(keys, texts or {})
         part.serial = said(keys.get("BOARD_SERIAL"))[:64]
-    elif f["kind"] == "disk":
-        part.model = f["name"]
+    elif f["kind"] in ("disk", "drive"):
         part.serial = f["identifier"][:64]
-        part.specs = _disk_specs(keys, f)
-    elif f["kind"] == "drive":
-        # A CD-ROM drive or a card by its own model; a floppy drive by its size until
-        # what was typed at the machine names it, below (ADR-0048).
-        part.model = f["name"]
-        part.serial = f["identifier"][:64]
-        part.specs = _drive_specs(keys, f)
     elif f["kind"] == "nic":
-        on_pci = nic_pci(keys)
-        plug = pnp_nic(keys)
-        if on_pci is not None and pciids.known(on_pci[1], on_pci[2]):
-            part.manufacturer = pciids.maker(on_pci[1])
-            part.model = pciids.model(on_pci[1], on_pci[2])
-        elif plug is not None and plug.own:
-            part.manufacturer, part.model = _pnp_made(plug)
-        else:
-            part.model = f["name"]
         part.ethernet_address = f["identifier"]
     elif f["kind"] == "monitor":
-        # Named as it names itself, with the serial number on its label (ADR-0051).
+        # With the serial number on its label (ADR-0051).
         screen = edid.read(edid_text(keys))
         if screen is not None:
-            part.manufacturer, part.model = _monitor_made(screen)
-            part.model = part.model or f"{screen.code}{screen.product}"
             part.serial = screen.serial[:64]
-    elif f["thing"].startswith("PNP"):
-        # Its maker by its code and its own name; its serial number is on no label.
-        card = next((c for c in pnp_cards(keys) if f"PNP{c.n}" == f["thing"]), None)
-        made_by, model = _pnp_made(card) if card else ("", "")
-        part.manufacturer, part.model = made_by, model or f["name"]
-    elif f["thing"] == "GUS":
-        part.manufacturer, part.model = "Advanced Gravis", "UltraSound"
-    elif f["kind"] == "ports":
-        part.model = "I/O card"
-        part.specs = f"Ports: {_ports_spec(keys)}"
-    elif f["signature"].startswith("pci:"):
-        vendor, device, _cls = pciids.split(f["signature"][4:])
-        part.manufacturer = pciids.maker(vendor)
-        part.model = pciids.model(vendor, device)
-    else:
-        # The maker its ROM names, and the rest of the ROM's name for it, as a card on
-        # the PCI bus has its chip's maker and its chip (ADR-0047).
-        own = (texts or {}).get(f["segment"], []) if f["segment"] else []
-        maker, model = romtext.card_made(own)
-        if not (maker or model) and f["kind"] == "video":
-            # Its chip, by the chip's own registers (ADR-0051).
-            maker, model = vga_chip(keys)
-        if maker or model:
-            part.manufacturer, part.model = maker, model
-        else:
-            part.model = f["name"]
-    maker, model = _typed(keys, f["thing"])
-    if maker:
-        part.manufacturer = maker
-    if model:
-        part.model = model
+    part.specs = entry.build_specs(_part_specs(keys, f))
     db.add(part)
     db.flush()
     specdb.write(db, part)
@@ -2106,6 +2142,169 @@ def _new_part(
     return part
 
 
+def _made_as(
+    keys: Mapping[str, str], f: Finding, texts: Mapping[str, list[str]]
+) -> tuple[str, str]:
+    """(maker, model) for a new part of a finding, named as it names itself: a board by
+    the computer maker whose BIOS is on it, unless its SMBIOS tables or what was typed
+    name it; a disk by what IDENTIFY says; a card by its ROM or by its chip on the PCI
+    bus; a network card by its chip or by the driver it was run with. What was typed at
+    the machine for one that names nothing is its name instead. A part the register has
+    with neither a maker nor a model is named the same way (ADR-0059)."""
+    maker, model = "", ""
+    if f["kind"] == "board":
+        # Its BIOS and chipset are written on it when the survey fills what is empty.
+        maker = bios_maker(keys, texts)
+    elif f["kind"] in ("disk", "drive"):
+        # A CD-ROM drive or a card by its own model; a floppy drive by its size until
+        # what was typed at the machine names it, below (ADR-0048).
+        model = f["name"]
+    elif f["kind"] == "nic":
+        on_pci = nic_pci(keys)
+        plug = pnp_nic(keys)
+        if on_pci is not None and pciids.known(on_pci[1], on_pci[2]):
+            maker, model = pciids.maker(on_pci[1]), pciids.model(on_pci[1], on_pci[2])
+        elif plug is not None and plug.own:
+            maker, model = _pnp_made(plug)
+        else:
+            model = f["name"]
+    elif f["kind"] == "monitor":
+        # As it names itself (ADR-0051).
+        screen = edid.read(edid_text(keys))
+        if screen is not None:
+            maker, model = _monitor_made(screen)
+            model = model or f"{screen.code}{screen.product}"
+    elif f["thing"].startswith("PNP"):
+        # Its maker by its code and its own name; its serial number is on no label.
+        card = next((c for c in pnp_cards(keys) if f"PNP{c.n}" == f["thing"]), None)
+        maker, model = _pnp_made(card) if card else ("", "")
+        model = model or f["name"]
+    elif f["thing"] == "GUS":
+        maker, model = "Advanced Gravis", "UltraSound"
+    elif f["kind"] == "ports":
+        model = "I/O card"
+    elif f["signature"].startswith("pci:"):
+        vendor, device, _cls = pciids.split(f["signature"][4:])
+        maker, model = pciids.maker(vendor), pciids.model(vendor, device)
+    else:
+        # The maker its ROM names, and the rest of the ROM's name for it, as a card on
+        # the PCI bus has its chip's maker and its chip (ADR-0047).
+        own = texts.get(f["segment"], []) if f["segment"] else []
+        maker, model = romtext.card_made(own)
+        if not (maker or model) and f["kind"] == "video":
+            # Its chip, by the chip's own registers (ADR-0051).
+            maker, model = vga_chip(keys)
+        if not (maker or model):
+            model = f["name"]
+    typed_maker, typed_model = _typed(keys, f["thing"])
+    return typed_maker or maker, typed_model or model
+
+
+# The video card as the BIOS sees it (`VIDEO=`), in the words its Type is written in.
+_VIDEO_TYPES = {
+    "MDA": "MDA",
+    "HGC": "Hercules",
+    "HGCPLUS": "Hercules Plus",
+    "INCOLOR": "Hercules InColor",
+    "CGA": "CGA",
+    "EGA": "EGA",
+    "MCGA": "MCGA",
+    "VGA": "VGA",
+    "PGA": "PGA",
+}
+
+
+def _on_pci(vendor: str, device: str) -> list[tuple[str, str]]:
+    """A card on the PCI bus: its chip, where the table knows it, and its interface."""
+    chip = [("Chip", pciids.name(vendor, device))] if pciids.known(vendor, device) else []
+    return [*chip, ("Interface", "PCI")]
+
+
+def _behind_a_bridge(keys: Mapping[str, str]) -> bool:
+    """Whether the PCI bus has a bridge to another bus on it, as the AGP slot of a later
+    board is: a video card the survey sees there may be in that slot, and not in a PCI
+    one."""
+    return any(
+        pciids.split(keys.get(f"PCI{n}", ""))[2].startswith("0604") for n in _numbers(keys, "PCI")
+    )
+
+
+def _video_specs(keys: Mapping[str, str]) -> list[tuple[str, str]]:
+    """A video card's chip, from the PCI bus or from the chip's own registers; its
+    interface where it is on the PCI bus and nothing says it could be on an AGP slot;
+    and its type, as the BIOS sees it."""
+    pairs: list[tuple[str, str]] = []
+    display = _display(keys)
+    if display is not None:
+        pairs = _on_pci(*display)
+        if _behind_a_bridge(keys):
+            pairs = [p for p in pairs if p[0] != "Interface"]
+    elif chip := " ".join(filter(None, vga_chip(keys))):
+        pairs = [("Chip", chip)]
+    if said_as := _VIDEO_TYPES.get(keys.get("VIDEO", "").strip().upper()):
+        pairs.append(("Type", said_as))
+    return pairs
+
+
+def _sound_specs(keys: Mapping[str, str], f: Finding) -> list[tuple[str, str]]:
+    """Where a sound card answered, each address a Plug and Play card's devices answer
+    at, and what was found at one of them; a Sound Blaster's DSP version, which says
+    which Sound Blaster it answers as; an UltraSound's memory."""
+    fold = folded(keys)
+
+    def into(thing: str) -> str:
+        # What a thing found twice is, followed as far as it goes: a Sound Blaster 16's
+        # MPU-401 is the Sound Blaster's, which may be a Plug and Play card's.
+        seen = {thing}
+        while thing in fold and fold[thing] not in seen:
+            thing = fold[thing]
+            seen.add(thing)
+        return thing
+
+    things = [f["thing"], *(t for t in fold if into(t) == f["thing"])]
+    addresses: list[str] = []
+    pairs: list[tuple[str, str]] = []
+    card = next((c for c in pnp_cards(keys) if f"PNP{c.n}" == f["thing"]), None)
+    if card is not None:
+        addresses += card.ports
+    for thing in things:
+        base, _, more = keys.get(thing, "").strip().partition(" ")
+        if thing in ("SOUND", "ADLIB", "GUS", "MPU"):
+            addresses.append(_port(base))
+        if thing == "SOUND" and re.fullmatch(r"\d{1,2}\.\d{1,2}", more.strip()):
+            pairs.append(("DSP", more.strip()))
+        if thing == "GUS" and (kb := _int(more)):
+            pairs.append(("Memory", entry.fmt_kb(kb)))
+    shown = sorted({a for a in addresses if a}, key=lambda a: int(a, 16))
+    if shown:
+        pairs.insert(0, ("Address", ", ".join(f"{a}h" for a in shown)))
+    return pairs
+
+
+def _part_specs(keys: Mapping[str, str], f: Finding) -> list[tuple[str, str]]:
+    """What a part says about itself, as its specification's lines (ADR-0059). A
+    monitor's are left out: what its EDID says of it is not used yet."""
+    if f["kind"] == "disk":
+        return entry.parse_specs(_disk_specs(keys, f))
+    if f["kind"] == "drive":
+        return entry.parse_specs(_drive_specs(keys, f))
+    if f["kind"] == "video":
+        return _video_specs(keys)
+    if f["kind"] == "ports":
+        return _ports_lines(keys)
+    if f["kind"] == "nic":
+        on_pci = nic_pci(keys)
+        return _on_pci(on_pci[1], on_pci[2]) if on_pci is not None else []
+    if f["signature"].startswith("pci:"):
+        vendor, device, _cls = pciids.split(f["signature"][4:])
+        return _on_pci(vendor, device)
+    if f["ptype"] == "sound":
+        return _sound_specs(keys, f)
+    if f["thing"] == "EMS" and (kb := _int(keys.get("EMS_KB"))):
+        return [("Size", entry.fmt_kb(kb))]
+    return []
+
+
 def _disk_specs(keys: Mapping[str, str], f: Finding) -> str:
     n = f["thing"].removeprefix("DISK")
     pairs = [("Kind", "Hard disk")]
@@ -2118,18 +2317,99 @@ def _disk_specs(keys: Mapping[str, str], f: Finding) -> str:
     return entry.build_specs(pairs)
 
 
-def _fill_disk(db: Session, part: Part, keys: Mapping[str, str], f: Finding) -> None:
-    """What a disk's or a drive's record is missing, from what it said about itself:
-    a disk's capacity and geometry, a floppy drive's size, a card's capacity."""
-    have = {k.lower() for k, _ in entry.parse_specs(part.specs or "")}
+# What each line of a part's specification is called where the survey says it filled it in.
+_PART_WORDS = {
+    "manufacturer": "maker",
+    "model": "model",
+    "Kind": "kind",
+    "Interface": "interface",
+    "Protocol": "protocol",
+    "Capacity": "capacity",
+    "CHS": "geometry",
+    "Media": "media",
+    "Size": "size",
+    "Chip": "chip",
+    "Type": "type",
+    "Address": "address",
+    "DSP": "DSP version",
+    "Memory": "memory",
+    "Ports": "ports",
+    "UART": "UART",
+    "Parallel mode": "parallel mode",
+}
+
+
+def _fill_parts(
+    db: Session,
+    s: Survey,
+    keys: Mapping[str, str],
+    found: list[Finding],
+    texts: Mapping[str, list[str]],
+    done: Filing,
+) -> None:
+    """Every part the survey settled, filled in with what it says about itself however
+    it was answered (ADR-0059): known by its serial number or address, by its tag at the
+    machine, by an answer remembered; fitted here, moved in, or on a bench. A part made
+    by this survey was made with all of it, and the board is the machine's business."""
+    made = {tag.upper() for kind, tag in done.made if kind == "part"}
+    for f in found:
+        if f["answer"] != PART or not f["part"] or f["kind"] in ("board", "extra"):
+            continue
+        if f["part"].upper() in made:
+            continue
+        if (part := _part(db, f["part"])) is not None:
+            _fill_part(db, s, part, keys, f, texts, done)
+
+
+def _fill_part(
+    db: Session,
+    s: Survey,
+    part: Part,
+    keys: Mapping[str, str],
+    f: Finding,
+    texts: Mapping[str, list[str]],
+    done: Filing,
+) -> None:
+    """What a part the register has says about itself, written where its record has
+    nothing, and never over what it has (ADR-0059). One with neither a maker nor a model
+    is named as a new one would be, and a disk with no model gets the one it gives
+    itself. The survey says what it filled in on the part, and so does the part's own
+    history, dated with the survey."""
+    words: list[str] = []
+    if not (part.manufacturer or "").strip() and not (part.model or "").strip():
+        maker, model = _made_as(keys, f, texts)
+        for name, value in (("manufacturer", maker), ("model", model)):
+            if value:
+                setattr(part, name, value[:255])
+                words.append(_PART_WORDS[name])
+    elif (
+        f["kind"] in ("disk", "drive")
+        and not (part.model or "").strip()
+        and (own := keys.get(f"{f['thing']}_MODEL", "").strip())
+    ):
+        part.model = own[:255]
+        words.append(_PART_WORDS["model"])
     specs = part.specs or ""
-    said_of_it = _drive_specs(keys, f) if f["kind"] == "drive" else _disk_specs(keys, f)
-    for k, v in entry.parse_specs(said_of_it):
-        if k.lower() not in have:
-            specs = entry.merge_spec(specs, k, v)
+    have = {k.lower() for k, v in entry.parse_specs(specs) if k and v}
+    for key, value in _part_specs(keys, f):
+        if key in ("Ports", "UART", "Parallel mode") or not value or key.lower() in have:
+            continue
+        specs = entry.merge_spec(specs, key, value)
+        words.append(_PART_WORDS.get(key, key.lower()))
+    if f["kind"] == "ports":
+        specs, written, differs = _merge_ports(specs, keys)
+        words += [_PART_WORDS[line] for line in written]
+        done.differs += [{**d, "field": f"{part.asset_id}'s {d['field']}"} for d in differs]
     if specs != (part.specs or ""):
         part.specs = specs
         specdb.write(db, part)
+    if not words:
+        return
+    what = _joined(words)
+    done.filled.append(f"{part.asset_id}'s {what}")
+    row = add_log(db, part.asset_id, f"Filled in {what} in a survey of {s.machine}.", SURVEY_ENTRY)
+    if row is not None:
+        row.created_at = s.taken
 
 
 def _rom_texts(s: Survey) -> dict[str, list[str]]:
@@ -2156,6 +2436,8 @@ _FILLED_WORDS = {
     "BIOS": "BIOS",
     "FPU": "FPU",
     "Chipset": "chipset",
+    # A bare board's score, on its own line (ADR-0058).
+    "TopBench": "TopBench score",
 }
 
 
@@ -2171,18 +2453,60 @@ def _fill_field(obj: Computer | Part, name: str, value: str, done: Filing, word:
         done.differs.append({"field": name, "recorded": str(recorded), "found": value})
 
 
-def _fill_score(c: Computer, score: int | None, done: Filing) -> None:
-    """The TopBench score, filled in where none is recorded and otherwise set beside the
-    one that is, as _fill_field does a line of text. Not through it: a score is a
-    number, and only None is blank -- a nought on file is a score somebody recorded,
-    which `or ""` would read as nothing and write over."""
-    if score is None:
+def _newer_score(db: Session, s: Survey) -> bool:
+    """Whether a survey of the same machine taken after this one ran TopBench: newer by
+    when it was taken, then by the order it arrived, as ADR-0055 orders surveys. Such a
+    survey has already said what the machine scores now (ADR-0058)."""
+    later = db.query(Survey).filter(
+        Survey.machine == s.machine,
+        Survey.id != s.id,
+        or_(Survey.taken > s.taken, and_(Survey.taken == s.taken, Survey.id > s.id)),
+    )
+    return any(topbench(keys_of(other)) is not None for other in later)
+
+
+def _score(db: Session, s: Survey, c: Computer, score: int | None, done: Filing) -> None:
+    """The TopBench score, which is the newest survey's (ADR-0058): filled in where none
+    is recorded, and written over one that is, whoever recorded it and by however little
+    it differs. Not through _fill_field: a score is a number, and only None is blank --
+    a nought on file is a score somebody recorded, which is updated, not filled in."""
+    if score is None or c.topbench == score or _newer_score(db, s):
         return
     if c.topbench is None:
-        c.topbench = score
         done.filled.append(_FILLED_WORDS["topbench"])
-    elif c.topbench != score:
-        done.differs.append({"field": "topbench", "recorded": str(c.topbench), "found": str(score)})
+    else:
+        done.corrected.append(
+            {"field": "topbench", "recorded": str(c.topbench), "found": str(score), "how": UPDATED}
+        )
+    c.topbench = score
+
+
+def _board_score(
+    db: Session, s: Survey, board: Part, keys: Mapping[str, str], done: Filing
+) -> None:
+    """A bare board's TopBench score, on a line of its specification that says what it
+    ran with (`TopBench: 1051 (Intel Pentium MMX-233, 64 MiB)`), since a score is the
+    whole machine's and a board on the bench runs with whatever is to hand. The newest
+    survey's, as a machine's is (ADR-0058)."""
+    score = topbench(keys)
+    if score is None or _newer_score(db, s):
+        return
+    kb = memory_kb(keys)
+    ran_with = ", ".join(filter(None, (cpu_line(keys), entry.fmt_kb(kb) if kb else "")))
+    line = f"{score} ({ran_with})" if ran_with else str(score)
+    recorded = next(
+        (v for k, v in entry.parse_specs(board.specs or "") if k.lower() == "topbench"), ""
+    )
+    if recorded == line:
+        return
+    board.specs = entry.merge_spec(board.specs or "", "TopBench", line)
+    specdb.write(db, board)
+    if recorded:
+        done.corrected.append(
+            {"field": "TopBench", "recorded": recorded, "found": line, "how": UPDATED}
+        )
+    else:
+        done.filled.append(_FILLED_WORDS["topbench"])
 
 
 def _written_short(c: Computer, keys: Mapping[str, str]) -> bool:
@@ -2248,17 +2572,20 @@ def _fill(
     board: Part | None,
     texts: Mapping[str, list[str]],
     done: Filing,
+    filing: bool = True,
 ) -> None:
     on_board: list[tuple[str, str]] = []
+    ports_on_board = False
     bios_line = _bios_line(keys, texts)
     fpu = next((f["name"] for f in found if f["thing"] == "FPU"), "")
     bios_in_socket = fpu_in_socket = False
     if isinstance(subject, Computer):
         c = subject
         _fill_field(c, "cpu", cpu_line(keys), done)
-        # A computer's alone: the score is the whole machine's, and a board surveyed on
-        # its own was tested with whatever processor and memory were to hand.
-        _fill_score(c, topbench(keys), done)
+        # Written when the survey is filed, and not again when an answer on its page
+        # fills the rest in: by then the score may be somebody else's to say.
+        if filing:
+            _score(db, s, c, topbench(keys), done)
         if (kb := memory_kb(keys)) is not None:
             mods, ram_chips = ramdb.read(db, c)
             # A bare total, which is how a survey writes one: no modules, chips or note.
@@ -2317,14 +2644,29 @@ def _fill(
             if f["kind"] == "video":
                 on_board.append(("Onboard video", _video_name(f, texts)))
             elif f["kind"] == "ports":
-                on_board.append(("Ports", _ports_spec(keys)))
+                ports_on_board = True
             elif f["kind"] in ("card", "nic"):
                 word = "network" if f["kind"] == "nic" else _built_in_word(f)
                 on_board.append((f"Onboard {word}", _card_name(f, texts)))
         _spec_fill(db, board, on_board, done)
+        if ports_on_board:
+            _board_ports(db, board, keys, done)
+        if filing and isinstance(subject, Part):
+            _board_score(db, s, board, keys, done)
         if serial := said(keys.get("BOARD_SERIAL")):
             _fill_field(board, "serial", serial, done, "board's serial number")
         _fill_maker(board, bios_maker(keys, texts), done, "board's maker")
+
+
+def _board_ports(db: Session, board: Part, keys: Mapping[str, str], done: Filing) -> None:
+    """The ports answered as part of the machine, on its board's Onboard I/O ports by
+    ADR-0059's rules, with their UART and Parallel mode lines."""
+    specs, written, differs = _merge_ports(board.specs or "", keys)
+    done.differs += differs
+    if written:
+        board.specs = specs
+        specdb.write(db, board)
+        done.filled.append("ports")
 
 
 def _fill_maker(obj: Computer | Part, maker: str, done: Filing, word: str) -> None:
@@ -2822,10 +3164,12 @@ def tests_line(keys: Mapping[str, str]) -> str:
 
 
 def _corrected(c: Mapping[str, str]) -> str:
-    """A correction in the history's words: `Corrected memory from 639 KiB to 16 MiB.`
-    Not a fill, since something was there, and said so wherever it is told."""
+    """A correction in the history's words: `Corrected memory from 639 KiB to 16 MiB.`,
+    or for a TopBench score, `Updated TopBench score from 1049 to 1083.` Not a fill,
+    since something was there, and said so wherever it is told."""
     word = _FILLED_WORDS.get(c["field"], c["field"])
-    return f"Corrected {word} from {c['recorded']} to {c['found']}."
+    said = "Updated" if c.get("how") == UPDATED else "Corrected"
+    return f"{said} {word} from {c['recorded']} to {c['found']}."
 
 
 def corrections(s: Survey) -> list[str]:
@@ -3249,6 +3593,8 @@ def answer_on_page(
             if t.holder(part.asset_id.upper()) != machine:
                 tree.put(db, part, machine, tree.EDIT, who, t)
             f["answer"], f["part"] = PART, part.asset_id.upper()
+        if f["kind"] not in ("board", "extra"):
+            _fill_part(db, s, part, keys, f, texts, done)
     else:
         f["answer"], f["part"] = how, None
     if f["identifier"]:
@@ -3262,7 +3608,7 @@ def answer_on_page(
             if f["kind"] == "video":
                 _spec_fill(db, board, [("Onboard video", _video_name(f, texts))], done)
             elif f["kind"] == "ports":
-                _spec_fill(db, board, [("Ports", _ports_spec(keys))], done)
+                _board_ports(db, board, keys, done)
             else:
                 word = "network" if f["kind"] == "nic" else _built_in_word(f)
                 _spec_fill(db, board, [(f"Onboard {word}", _card_name(f, texts))], done)
@@ -3272,7 +3618,7 @@ def answer_on_page(
     # at the machine would have: its BIOS, its chipset, and the BIOS's ROM.
     board = _part(db, f["part"]) if f["kind"] == "board" and f["answer"] == PART else None
     if board is not None and isinstance(subject, Computer):
-        _fill(db, s, keys, found, subject, board, texts, done)
+        _fill(db, s, keys, found, subject, board, texts, done, filing=False)
         _bios_to_board(db, s, subject, board)
     if f["kind"] == "nic":
         s.bench_card = f["part"] if f["bench"] else None
@@ -3281,6 +3627,12 @@ def answer_on_page(
         _point_board_tests(db, s, tested, keys, done, own_line=False)
     s.findings = json.dumps(found)
     s.waiting = FOR_ANSWER if any(x["answer"] is None for x in found) else None
+    # What an answer here filled in or found different is the survey's too, and its page
+    # says so; the history line it wrote when it was filed is left as it was.
+    for column, more in (("filled", done.filled), ("differs", done.differs)):
+        kept = json.loads(getattr(s, column) or "[]")
+        kept += [x for x in more if x not in kept]
+        setattr(s, column, json.dumps(kept))
     return done
 
 
