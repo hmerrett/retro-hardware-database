@@ -1,6 +1,6 @@
 # 0051 — A survey asks the hardware what it is
 
-**Status:** Accepted
+**Status:** Accepted — amended by [ADR-0059](0059-a-survey-writes-what-a-part-says-about-itself.md)
 **Date:** 2026-11-07
 **Amends:** [ADR-0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md), [ADR-0050](0050-a-survey-asks-about-what-it-could-not-see.md)
 

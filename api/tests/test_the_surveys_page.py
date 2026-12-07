@@ -405,6 +405,24 @@ class TestASurveysPage:
         page = content(client.get(f"/surveys/{made['id']}").text)
         assert "Corrected memory from 639 KiB to 16 MiB." in page
 
+    def test_it_shows_a_topbench_score_it_changed(self, client, computer):
+        machine = computer(topbench=1049)
+        made = survey(client, TAG=machine["asset_id"], TOPBENCH="1083")
+        page = content(client.get(f"/surveys/{made['id']}").text)
+        assert "Updated TopBench score from 1049 to 1083." in page
+
+    def test_it_shows_what_it_filled_in_on_each_part(self, client, computer, part):
+        machine = computer()
+        disk = part(
+            type="storage",
+            serial="QX123",
+            computer_id=machine["asset_id"],
+            specs="Kind: Hard disk | Interface: IDE",
+        )
+        made = survey(client, TAG=machine["asset_id"], **DISK)
+        page = content(client.get(f"/surveys/{made['id']}").text)
+        assert f"{disk['asset_id']}&#39;s capacity and geometry" in page
+
     def test_it_shows_what_was_expected_and_not_found(self, client, computer, part):
         machine = computer()
         disk = part(

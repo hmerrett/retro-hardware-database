@@ -1,6 +1,6 @@
 # 0052 — A survey can make a motherboard on its own
 
-**Status:** Accepted
+**Status:** Accepted — amended by [ADR-0058](0058-a-surveys-topbench-score-is-the-machines.md)
 **Date:** 2026-11-08
 **Amends:** [ADR-0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md), [ADR-0045](0045-a-machine-with-no-motherboard-on-record-is-asked-about-one.md)
 

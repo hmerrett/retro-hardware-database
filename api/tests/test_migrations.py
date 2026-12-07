@@ -1314,3 +1314,131 @@ def test_0053_can_be_downgraded_and_upgraded_again(scratch_db_url):
     with engine.begin() as conn:
         assert _conditions(conn)["RH-BRD1"] == "Working"
     engine.dispose()
+
+
+# --- 0054: the ports a survey wrote, in the form's own words ----------------------------
+
+# The revision 0054 builds on.
+BEFORE_PORT_WORDS = "0053_verified_boards_working"
+
+
+def _with_ports(scratch_db_url, parts):
+    """A register at 0053 with these parts, as (tag, type, specs, ports, attributes):
+    the ports and the other lines as the typed tables kept them, in order."""
+    up = _alembic(scratch_db_url, "upgrade", BEFORE_PORT_WORDS)
+    assert up.returncode == 0, up.stderr
+    engine = create_engine(scratch_db_url, future=True)
+    with engine.begin() as conn:
+        for tag, ptype, specs, ports, attributes in parts:
+            conn.execute(
+                text("INSERT INTO register (asset_id, what, inside_id) VALUES (:t, 'part', NULL)"),
+                {"t": tag},
+            )
+            conn.execute(
+                text("INSERT INTO parts (asset_id, type, specs) VALUES (:t, :p, :s)"),
+                {"t": tag, "p": ptype, "s": specs},
+            )
+            for port, count in ports:
+                conn.execute(
+                    text("INSERT INTO part_port (part_id, port, count) VALUES (:t, :p, :c)"),
+                    {"t": tag, "p": port, "c": count},
+                )
+            for key, value in attributes:
+                conn.execute(
+                    text("INSERT INTO part_attribute (part_id, akey, avalue) VALUES (:t, :k, :v)"),
+                    {"t": tag, "k": key, "v": value},
+                )
+    return engine
+
+
+def _ports_of(conn, tag):
+    """A part's specs, its ports and its other lines, as the tables hold them."""
+    specs = conn.execute(
+        text("SELECT specs FROM parts WHERE asset_id = :t"), {"t": tag}
+    ).scalar_one()
+    ports = conn.execute(
+        text("SELECT port, count FROM part_port WHERE part_id = :t ORDER BY id"), {"t": tag}
+    ).all()
+    lines = conn.execute(
+        text("SELECT akey, avalue FROM part_attribute WHERE part_id = :t ORDER BY id"), {"t": tag}
+    ).all()
+    return specs, [tuple(p) for p in ports], [tuple(a) for a in lines]
+
+
+BRACKETED = [
+    (
+        "RH-BRD1",
+        "motherboard",
+        "BIOS: AMI 04/04/93 | Ports: 2× Serial (16550A), Parallel (ECP)",
+        [("Serial (16550A)", 2), ("Parallel (ECP)", 1)],
+        [],
+    ),
+    (
+        "RH-IO01",
+        "io",
+        "Chip: UM82C863 | Ports: IDE, Serial (16550A), Serial (8250), Parallel (bidirectional)"
+        " | Note: spare",
+        [("IDE", 1), ("Serial (16550A)", 1), ("Serial (8250)", 1), ("Parallel (bidirectional)", 1)],
+        [("Note", "spare")],
+    ),
+    (
+        "RH-IO02",
+        "io",
+        "Ports: Serial (16550A), Serial",
+        [("Serial (16550A)", 1), ("Serial", 1)],
+        [],
+    ),
+]
+
+
+def test_0054_counts_the_ports_in_the_forms_words_and_moves_chips_and_modes_to_lines(
+    scratch_db_url,
+):
+    """ADR-0059: what each port said goes on a UART or a Parallel mode line, after the
+    lines the part already had, and the ports of one name are counted together."""
+    engine = _with_ports(scratch_db_url, BRACKETED)
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _ports_of(conn, "RH-BRD1") == (
+            "BIOS: AMI 04/04/93 | Ports: 2× Serial, Parallel | UART: 2× 16550A"
+            " | Parallel mode: ECP",
+            [("Serial", 2), ("Parallel", 1)],
+            [("UART", "2× 16550A"), ("Parallel mode", "ECP")],
+        )
+        assert _ports_of(conn, "RH-IO01") == (
+            "Chip: UM82C863 | Ports: IDE, 2× Serial, Parallel | Note: spare"
+            " | UART: 16550A, 8250 | Parallel mode: bidirectional",
+            [("IDE", 1), ("Serial", 2), ("Parallel", 1)],
+            [("Note", "spare"), ("UART", "16550A, 8250"), ("Parallel mode", "bidirectional")],
+        )
+        assert _ports_of(conn, "RH-IO02") == (
+            "Ports: 2× Serial | UART: 16550A",
+            [("Serial", 2)],
+            [("UART", "16550A")],
+        )
+    engine.dispose()
+
+
+def test_0054_leaves_ports_already_in_the_forms_words(scratch_db_url):
+    specs = "Ports: IDE, Floppy, 2× Serial, Parallel | UART: 2× 16550A"
+    ports = [("IDE", 1), ("Floppy", 1), ("Serial", 2), ("Parallel", 1)]
+    lines = [("UART", "2× 16550A")]
+    engine = _with_ports(scratch_db_url, [("RH-BRD1", "motherboard", specs, ports, lines)])
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _ports_of(conn, "RH-BRD1") == (specs, ports, lines)
+    engine.dispose()
+
+
+def test_0054_can_be_downgraded_and_upgraded_again(scratch_db_url):
+    """Down, the ports stay in the form's words: nothing was lost in writing them so."""
+    engine = _with_ports(scratch_db_url, BRACKETED[:1])
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    down = _alembic(scratch_db_url, "downgrade", BEFORE_PORT_WORDS)
+    assert down.returncode == 0, f"downgrade from 0054 failed:\n{down.stderr}"
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        _, ports, lines = _ports_of(conn, "RH-BRD1")
+        assert ports == [("Serial", 2), ("Parallel", 1)]
+        assert lines == [("UART", "2× 16550A"), ("Parallel mode", "ECP")]
+    engine.dispose()

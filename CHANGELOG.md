@@ -16,6 +16,37 @@ need a hand is written under the release that needs it.
 
 ## Unreleased
 
+**A survey writes its TopBench score.** A survey that ran TopBench now writes its
+score over the one recorded, so a machine's score is always its newest survey's, and
+its history says what the score was before (`Updated TopBench score from 1049 to
+1083.`). A survey filed late, taken before a newer one that ran TopBench, leaves the
+score alone. A motherboard surveyed on its own keeps its score as a line in its
+specification, saying what it ran with: `TopBench: 1051 (Intel Pentium MMX-233, 64
+MiB)` (ADR-0058).
+
+**A survey fills in the parts it finds.** A part is filled in with what it says about
+itself however it was answered (by its serial number, by its tag at the machine, by
+an answer remembered, or by **Link** on the survey's page) and wherever it is kept,
+on a bench included: a disk's model, capacity and geometry, a floppy drive's size, a
+video card's chip and type, a network card's chip, a sound card's address and DSP
+version. Before, only a disk known by its serial number was, and a card got nothing.
+Nothing already recorded is changed. The survey's page says what it filled in on
+each part, and so does the part's own history (ADR-0059).
+
+**Ports a survey wrote can be edited.** A survey wrote a board's or an I/O card's
+ports with each port's chip or mode in brackets (`2× Serial (16550A), Parallel
+(ECP)`). Saving the I/O card's form read that as letter codes and gave the card
+ports it does not have, and a board's **Onboard I/O ports** showed none of them and
+lost them when the form was saved. Ports are now written the way the form writes them
+(`2× Serial, Parallel`), with the serial ports' chips on a line called **UART** and
+the parallel port's mode on one called **Parallel mode**, which the form keeps.
+
+**Upgrading:** nothing to do. As the app starts, every board and I/O card whose ports
+were written in brackets is rewritten the new way, and the start-up log names each
+one. An I/O card whose form was saved after its survey already has the wrong ports,
+which cannot be told from ports somebody typed: the next survey of its machine shows
+the two side by side.
+
 **A verified board is Working.** A survey that verifies a motherboard now marks it
 **Working** when its condition is below that: blank, **Untested**, **Partially
 working**, **Faulty** or **For parts/repair**. **Restored** is left alone, since it
