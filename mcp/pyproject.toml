@@ -12,7 +12,7 @@ description = "The tool server: the register's REST API as MCP tools"
 requires-python = ">=3.12"
 dependencies = [
     "mcp==2.3.0",
-    "httpx==0.28.1",
+    "httpx==0.29.0",
 ]
 
 [tool.uv]
