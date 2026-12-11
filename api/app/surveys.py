@@ -61,6 +61,7 @@ from .models import (
     Location,
     LogEntry,
     Part,
+    PartPort,
     StoredFile,
     Survey,
     SurveyAnswer,
@@ -1820,6 +1821,7 @@ def _apply(
     _condition(keys, subject, done)
     tested = _tested_board(db, found, subject, board, machine)
     done.verified = _point_board_tests(db, s, tested, keys, done, own_line=True)
+    _mark_parts(db, s, keys, found, done)
     _keep_roms(db, s, keys, found, roms, subject, board, texts)
     s.missing = json.dumps(_missing(db, t, machine, found))
     s.filled = json.dumps(done.filled)
@@ -3020,6 +3022,154 @@ def board_line(db: Session, s: Survey) -> str:
     return f"{head}: {s.board} is {state}."
 
 
+# --- Working, from a part's own test --------------------------------------------------------
+
+# The conditions a part's own test raises to Working (ADR-0061), as ADR-0043 raises the
+# machine's: blank and Untested, which say nobody has decided. A card's one test shows
+# much less than a board's eleven do, so it does not overrule a condition somebody wrote,
+# as a verified board does (ADR-0057).
+FROM_UNTESTED = frozenset({"", "untested"})
+# The conditions that say a part works, which a failure of its own test is pointed out
+# against on the survey's page.
+_SAYS_WORKING = frozenset({"working", "restored"})
+# How a part a survey marked Working is kept among what it filled in (`RH-K7Q2's
+# condition`), as what it filled in on a part is (`RH-K7Q2's capacity`, ADR-0059).
+_CONDITION_OF = "'s condition"
+
+
+class PartTest(NamedTuple):
+    """What a survey's tests said of one part (ADR-0061): PASS, FAIL, or "" where they
+    decided nothing; and why, in words for its history and the survey's page."""
+
+    result: str
+    why: str
+
+
+def _has_floppy(db: Session, tag: str) -> bool:
+    """Whether a card's record lists a floppy controller among its ports."""
+    row = db.query(PartPort.id).filter(PartPort.part_id == tag, PartPort.port == "Floppy")
+    return row.first() is not None
+
+
+def _own_tests(db: Session, keys: Mapping[str, str], f: Finding) -> list[str] | None:
+    """The tests, by tinydiag's names, of the part a finding names (ADR-0061): the video
+    memory, for the video card; the serial and parallel tests for the card with the
+    ports, as it has those ports, and the floppy test where its record lists a floppy
+    controller, since the survey cannot tell whose controller answered. None where no
+    test is of it. The network card needs none, and has none: the survey came through
+    it."""
+    if f["kind"] == "video":
+        return ["VRAM"]
+    if f["kind"] == "nic":
+        return []
+    if f["kind"] == "ports":
+        serial, parallel = _ports(keys)
+        tests = (["COM"] if serial else []) + (["LPT"] if parallel else [])
+        return tests + (["FDC"] if _has_floppy(db, (f["part"] or "").upper()) else [])
+    return None
+
+
+def _verdict(keys: Mapping[str, str], tests: list[str]) -> PartTest:
+    """A part's own tests, together: a failure fails it, and otherwise each must have
+    passed or it decides nothing. NA among them is a test that did not try the part (a
+    floppy controller with no drive), so it decides nothing either."""
+    results = {name: keys.get(f"TEST_{name}", "").strip().upper() for name in tests}
+    if not results:
+        return PartTest("PASS", "the survey came through it")
+    failed = [_TEST_WORDS.get(name, name) for name, r in results.items() if r == "FAIL"]
+    if failed:
+        return PartTest(
+            "FAIL", f"its {_joined(failed)} test{'s' if len(failed) > 1 else ''} failed"
+        )
+    if any(r != "PASS" for r in results.values()):
+        return PartTest("", "not every test of it was run")
+    words = [_TEST_WORDS.get(name, name) for name in results]
+    return PartTest("PASS", f"its {_joined(words)} test{'s' if len(words) > 1 else ''} passed")
+
+
+def part_tests(db: Session, keys: Mapping[str, str], found: list[Finding]) -> dict[str, PartTest]:
+    """What a survey's tests said of each part of its own that a test is of (MANUAL §23,
+    "A part its own test shows working"), by tag: the video card, the network card, the
+    card with the ports. A part given for more than one of them is judged on all their
+    tests together. Built into the motherboard, left out or not answered yet, a finding
+    names no part, and the motherboard goes by its own tests (ADR-0055)."""
+    tests_of: dict[str, list[str]] = {}
+    for f in found:
+        if f["answer"] != PART or not f["part"]:
+            continue
+        tests = _own_tests(db, keys, f)
+        if tests is not None:
+            tests_of.setdefault(f["part"].upper(), []).extend(tests)
+    return {tag: _verdict(keys, list(dict.fromkeys(tests))) for tag, tests in tests_of.items()}
+
+
+def _decided_since(db: Session, s: Survey, tag: str) -> bool:
+    """Whether a survey taken after this one has said whether the part works: newer by
+    when it was taken, then by the order it arrived, as ADR-0055 orders surveys. That one
+    is the part's newest word, so this one marks nothing (ADR-0061)."""
+    later = db.query(Survey).filter(
+        Survey.machine.is_not(None),
+        Survey.id != s.id,
+        or_(Survey.taken > s.taken, and_(Survey.taken == s.taken, Survey.id > s.id)),
+        # Only a survey that names the part can say anything of it.
+        Survey.findings.contains(f'"{tag}"'),
+    )
+    return any(
+        part_tests(db, keys_of(other), findings_of(other)).get(tag, PartTest("", "")).result
+        for other in later
+    )
+
+
+def _mark_parts(
+    db: Session,
+    s: Survey,
+    keys: Mapping[str, str],
+    found: list[Finding],
+    done: Filing,
+    only: str | None = None,
+) -> None:
+    """Mark Working each part whose own test passed in this survey, from blank or
+    Untested, where no newer survey has said otherwise (ADR-0061); `only` the one part an
+    answer on the page has just given. A part recorded Faulty whose test passed, and one
+    recorded Working or Restored whose test failed, is pointed out instead. A survey
+    never writes Faulty, and a motherboard is ADR-0057's."""
+    for tag, said in part_tests(db, keys, found).items():
+        if not said.result or (only is not None and tag != only.upper()):
+            continue
+        part = _part(db, tag)
+        if part is None or part.type == "motherboard":
+            continue
+        recorded = (part.condition or "").strip()
+        was = recorded.casefold()
+        if said.result == "PASS" and was in FROM_UNTESTED and not _decided_since(db, s, tag):
+            part.condition = "Working"
+            done.filled.append(f"{tag}{_CONDITION_OF}")
+            row = add_log(
+                db, tag, f"Marked Working in a survey of {s.machine}: {said.why}.", SURVEY_ENTRY
+            )
+            if row is not None:
+                row.created_at = s.taken
+        elif (said.result == "PASS" and was == "faulty") or (
+            said.result == "FAIL" and was in _SAYS_WORKING
+        ):
+            done.differs.append(
+                {"field": f"{tag}{_CONDITION_OF}", "recorded": recorded, "found": said.why}
+            )
+
+
+def _filled_words(filled: list[str], too: bool = False) -> tuple[str, str]:
+    """What a survey filled in, as two sentences for its history line and its receipt,
+    either of them empty: the fields (`Filled in CPU and RH-K7Q2's capacity.`), and the
+    parts it marked Working (`Marked RH-K7Q2 Working.`, ADR-0061), `too` where the line
+    has just said the machine was. The machine's own condition is said apart."""
+    words = [w for w in filled if w != "condition" and not w.endswith(_CONDITION_OF)]
+    marked = [w.removesuffix(_CONDITION_OF) for w in filled if w.endswith(_CONDITION_OF)]
+    return (
+        f"Filled in {_joined(words)}." if words else "",
+        f"Marked {_joined(marked)} Working{' too' if too else ''}." if marked else "",
+    )
+
+
 # --- ROMs ------------------------------------------------------------------------------------
 
 
@@ -3200,13 +3350,15 @@ def _history(db: Session, s: Survey, keys: Mapping[str, str], done: Filing) -> N
     number, no address, nowhere anything is kept."""
     if s.log_id is not None or not s.machine:
         return
-    words = [w for w in done.filled if w != "condition"]
+    filled, marked = _filled_words(done.filled, too="condition" in done.filled)
     line = f"Surveyed: {tests_line(keys)}."
-    if words:
-        line += f" Filled in {_joined(words)}."
+    if filled:
+        line += f" {filled}"
     line += "".join(f" {_corrected(c)}" for c in done.corrected)
     if "condition" in done.filled:
         line += " Marked Working."
+    if marked:
+        line += f" {marked}"
     if done.verified:
         line += f" {done.verified}"
     row = add_log(db, s.machine, line, SURVEY_ENTRY)
@@ -3447,9 +3599,7 @@ def receipt(db: Session, made: list[Survey]) -> str:
         # Only the first letter: capitalize() would also lower the tests' own names.
         said_of_tests = tests_line(keys)
         lines.append(said_of_tests[:1].upper() + said_of_tests[1:] + ".")
-        filled = [w for w in cast(list[str], json.loads(s.filled or "[]")) if w != "condition"]
-        if filled:
-            lines.append(f"Filled in {_joined(filled)}.")
+        lines += [w for w in _filled_words(cast(list[str], json.loads(s.filled or "[]"))) if w]
         lines += corrections(s)
         if said_of_board := board_line(db, s):
             lines.append(said_of_board)
@@ -3642,6 +3792,8 @@ def answer_on_page(
     if f["kind"] == "board" and subject is not None:
         tested = _tested_board(db, found, subject, None, machine)
         _point_board_tests(db, s, tested, keys, done, own_line=False)
+    if f["answer"] == PART and f["part"]:
+        _mark_parts(db, s, keys, found, done, only=f["part"])
     s.findings = json.dumps(found)
     s.waiting = FOR_ANSWER if any(x["answer"] is None for x in found) else None
     # What an answer here filled in or found different is the survey's too, and its page
