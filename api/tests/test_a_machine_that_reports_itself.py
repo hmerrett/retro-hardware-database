@@ -3101,6 +3101,70 @@ class TestVerifiedFromTheBoardsTests:
         assert made["board_result"] == ""
         assert verified(client, tag) is None
 
+    @pytest.mark.parametrize(
+        "memory",
+        [
+            {
+                "CPU": "PENTIUM",
+                "EXTKB": "64512",
+                "DETAIL_RAM": "456K, 64320K XMS, HMA: March-U, bus ok",
+            },
+            {"DETAIL_RAM": "512K, 2880K XMS, HMA: March-U, bus ok"},
+        ],
+        ids=["HenryBox's 64 MiB", "4 MiB"],
+    )
+    def test_128k_of_the_memory_above_1_mib_may_go_untested(self, client, part, memory):
+        """A CD-ROM driver keeps 128 KiB of it as a buffer, which the survey program
+        cannot test, so a PC with its CD drive working can still be verified
+        (ADR-0060)."""
+        tag = board(part)
+        made = survey(client, TAG=tag, **ABOVE_1MIB | memory)
+        assert made["board_result"] == "PASS"
+        assert verified(client, tag)
+
+    def test_more_than_128k_untested_says_nothing(self, client, part):
+        tag = board(part)
+        short = {"DETAIL_RAM": "512K, 2879K XMS, HMA: March-U, bus ok"}
+        made = survey(client, TAG=tag, **ABOVE_1MIB | short)
+        assert made["board_result"] == ""
+        assert verified(client, tag) is None
+
+    @pytest.mark.parametrize(
+        ("memory", "said"),
+        [
+            (
+                {"DETAIL_RAM": "512K, 2880K XMS, HMA: March-U, bus ok"},
+                "Passed (128K of the memory above 1 MiB was not tested), for ",
+            ),
+            (
+                {"DETAIL_RAM": "512K ok; no XMS: 3072K above 1M untested"},
+                "3008K of the memory above 1 MiB was not tested, for ",
+            ),
+            ({"EXTKB": None}, "The memory above 1 MiB was not all tested, for "),
+        ],
+        ids=["a CD-ROM driver's buffer", "no HIMEM.SYS", "not counted"],
+    )
+    def test_the_surveys_page_says_how_much_was_not_tested(self, client, part, memory, said):
+        """The HMA is not counted. A report that does not count the memory above 1 MiB
+        has no number to give."""
+        tag = board(part)
+        made = survey(client, TAG=tag, **ABOVE_1MIB | memory)
+        page = client.get(f"/surveys/{made['id']}").text
+        found = re.search(r"<dt>Board tests</dt><dd>(.*?)</dd>", page, re.S)
+        assert found and found.group(1).startswith(said)
+
+    def test_the_surveys_page_says_so_with_the_clocks_battery_left_out_too(self, client, part):
+        tag = board(part)
+        memory = {"CPU": "80386", "EXTKB": "3072", "DETAIL_RAM": "512K, 2880K XMS: March-U, bus ok"}
+        made = survey(client, TAG=tag, **CLOCK_BATTERY | memory)
+        page = client.get(f"/surveys/{made['id']}").text
+        found = re.search(r"<dt>Board tests</dt><dd>(.*?)</dd>", page, re.S)
+        assert found
+        assert found.group(1).startswith(
+            "Passed (the clock&#39;s battery does not count; "
+            "128K of the memory above 1 MiB was not tested), for "
+        )
+
     def test_a_board_made_by_b_is_verified_by_its_survey(self, client):
         made = survey(client, TAG="NEW BOARD", **BOARDISH | BOARD_PASSED)
         assert made["board"] == made["machine"]
@@ -3308,8 +3372,12 @@ class TestVerifiedFromTheBoardsTests:
                 BOARD_PASSED | {"TEST_DMA": "SKIP"},
                 "Not every board test was run: {} is not verified.",
             ),
+            (
+                ABOVE_1MIB | {"DETAIL_RAM": "512K ok; no XMS: 3072K above 1M untested"},
+                "3008K of the memory above 1 MiB was not tested: {} is not verified.",
+            ),
         ],
-        ids=["passed", "failed", "not all run"],
+        ids=["passed", "failed", "not all run", "memory not tested"],
     )
     def test_the_machine_is_told(self, client, part, keys, said):
         tag = board(part)

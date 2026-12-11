@@ -2733,6 +2733,11 @@ _MEMORY_TESTS = ("RAM", "RAMSYS")
 # The HMA, which DOS may have (DOS=HIGH): then it is neither free to test nor memory the
 # test missed.
 _HMA_KB = 64
+# How much more of the memory above 1 MiB may go untested (ADR-0060): the 128 KiB that a
+# CD-ROM driver (UDVD2, for an IDE CD drive) keeps as its buffer, which the RAM test
+# cannot reach while the driver holds it. The register cannot tell what held the memory,
+# or whether anything did, so this is an amount and not a reason.
+_UNTESTED_KB = 128
 # How much of the memory above 1 MiB the RAM test reached through the XMS driver, which
 # tinydiag 0.14.0 says only in its detail: `516K, 15156K XMS, HMA: March-U, bus ok`.
 _REACHED = re.compile(r"\b(\d+)K XMS\b")
@@ -2752,7 +2757,8 @@ _BATTERY_WORDS = "the clock's battery does not count"
 class BoardTests(NamedTuple):
     """What a report's board tests said of the board: PASS, FAIL, or "" where they
     decided nothing; and why, in words (the tests that failed, what was not tested,
-    or, for a pass, that the clock's battery was left out)."""
+    or, for a pass, what was left out: the clock's battery, or what memory went
+    untested)."""
 
     result: str
     why: str
@@ -2766,26 +2772,28 @@ def clock_battery(keys: Mapping[str, str]) -> bool:
     )
 
 
-def all_memory_tested(keys: Mapping[str, str]) -> bool:
-    """Whether the RAM test reached all the memory the BIOS counts. A processor before
-    the 286 has none above 1 MiB; on a later one, all of it but the HMA must have been
-    reached through the XMS driver. A report that does not say how much there is above
-    1 MiB has not shown it tested."""
+def untested_kb(keys: Mapping[str, str]) -> int | None:
+    """How much of the memory above 1 MiB the RAM test did not reach, in KiB, the HMA
+    aside. A processor before the 286 has none. On a later one it is what the BIOS
+    counts, less the HMA and less what was reached through the XMS driver, so a survey
+    run without one has reached none of it. None where the report does not say how much
+    there is above 1 MiB."""
     if keys.get("CPU", "").strip().upper().startswith(("808", "8018", "V2", "V3")):
-        return True
+        return 0
     above = _int(keys.get("EXTKB"))
     if above is None:
-        return False
+        return None
     reached = _REACHED.search(keys.get("DETAIL_RAM", ""))
-    return above == 0 or (reached is not None and int(reached.group(1)) + _HMA_KB >= above)
+    return max(0, above - _HMA_KB - (int(reached.group(1)) if reached else 0))
 
 
 def board_tests(keys: Mapping[str, str]) -> BoardTests:
     """How the board's tests went (MANUAL §23, "Verified, from the board's tests"). A
     failure is a failure whatever else was run. Otherwise each must have passed or not
-    applied, and all of the memory been reached, or the survey says nothing either
-    way: a test skipped or never run has not been run. A clock that failed on its
-    battery is taken as not applying, as a clock on an XT is (ADR-0056)."""
+    applied, and no more than 128 KiB of the memory above 1 MiB gone untested
+    (ADR-0060), or the survey says nothing either way: a test skipped or never run has
+    not been run. A clock that failed on its battery is taken as not applying, as a
+    clock on an XT is (ADR-0056)."""
     results = {name: keys.get(f"TEST_{name}", "").strip().upper() for name in BOARD_TESTS}
     battery = clock_battery(keys)
     if battery:
@@ -2795,14 +2803,23 @@ def board_tests(keys: Mapping[str, str]) -> BoardTests:
         return BoardTests("FAIL", ", ".join(failed))
     if any(r != "PASS" and (r != "NA" or n in _MEMORY_TESTS) for n, r in results.items()):
         return BoardTests("", "not every board test was run")
-    if not all_memory_tested(keys):
+    untested = untested_kb(keys)
+    if untested is None:
+        # No count to give: the report did not say how much there is above 1 MiB.
         return BoardTests("", "the memory above 1 MiB was not all tested")
-    return BoardTests("PASS", _BATTERY_WORDS if battery else "")
+    memory = f"{untested}K of the memory above 1 MiB was not tested"
+    if untested > _UNTESTED_KB:
+        return BoardTests("", memory)
+    left_out = [_BATTERY_WORDS] if battery else []
+    if untested:
+        left_out.append(memory)
+    return BoardTests("PASS", "; ".join(left_out))
 
 
 def board_words(keys: Mapping[str, str]) -> str:
     """How the board's tests went, for the survey's page: `Passed`, `Passed (the
-    clock's battery does not count)`, `Failed (RAM)`, or why they decided nothing."""
+    clock's battery does not count)`, `Passed (128K of the memory above 1 MiB was not
+    tested)`, `Failed (RAM)`, or why they decided nothing."""
     said = board_tests(keys)
     if said.result == "PASS":
         return f"Passed ({said.why})" if said.why else "Passed"
