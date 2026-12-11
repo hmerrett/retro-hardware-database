@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3618 behaviours, from 100 files.*
+*3626 behaviours, from 100 files.*
 
 
 ## A barcode takes the room the words leave
@@ -166,7 +166,7 @@ Regenerate with:
 
 ## A machine that reports itself
 
-*test_a_machine_that_reports_itself.py — 392 behaviours*
+*test_a_machine_that_reports_itself.py — 396 behaviours*
 
 
 **What it takes**
@@ -598,6 +598,12 @@ Regenerate with:
 - a later processor with nothing above 1 mib has all of it tested
 - memory above 1 mib not all tested says nothing  
   A survey run without HIMEM.SYS, or with a RAM disk or a cache holding some of the memory, cannot verify a board with memory above 1 MiB; nor can a report that does not say how much there is.
+- 128k of the memory above 1 mib may go untested  
+  A CD-ROM driver keeps 128 KiB of it as a buffer, which the survey program cannot test, so a PC with its CD drive working can still be verified (ADR-0060).
+- more than 128k untested says nothing
+- the surveys page says how much was not tested  
+  The HMA is not counted.
+- the surveys page says so with the clocks battery left out too
 - a board made by b is verified by its survey
 - a machine whose board is part of its record carries it  
   An IBM 5150, whose BIOS ROM is a socket on the machine.
@@ -4009,7 +4015,7 @@ Regenerate with:
 
 ## Migrations
 
-*test_migrations.py — 42 behaviours*
+*test_migrations.py — 46 behaviours*
 
 - upgrade head on empty database  
   A fresh database migrates cleanly to head.
@@ -4081,6 +4087,13 @@ Regenerate with:
 - 0054 leaves ports already in the forms words
 - 0054 can be downgraded and upgraded again  
   Down, the ports stay in the form's words: nothing was lost in writing them so.
+- 0055 judges every survey already taken again  
+  With 128 KiB of the memory above 1 MiB allowed untested (ADR-0060), HenryBox's board is verified from the day it runs.
+- 0055 marks a board it verifies working and no other  
+  As 0053 did on its day (ADR-0057), from below Working.
+- 0055 leaves restored working and a word outside the list
+- 0055 can be downgraded and upgraded again  
+  Down, all of the memory but the HMA is wanted again, as 0052 wanted it, and the conditions it raised are left: what they were is kept nowhere.
 
 
 ## Model pages

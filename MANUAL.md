@@ -4959,11 +4959,19 @@ wrong, or whose interrupt does not arrive, still fails the board. The survey's p
 says **Passed (the clock's battery does not count)** when that is what happened.
 
 **All of the memory.** Where the BIOS counts memory above 1 MiB, the survey must have
-tested all of it. The survey program reaches it through HIMEM.SYS, so a survey run
-without HIMEM.SYS, or with a RAM disk or a disk cache holding some of it, cannot
-verify a board with memory above 1 MiB. The 64 KiB of the HMA may be DOS's. Reaching
+tested all of it but 128 KiB. The survey program reaches it through HIMEM.SYS, and
+cannot test what another program is holding. A CD-ROM driver (UDVD2, for an IDE CD
+drive) keeps 128 KiB of it as a buffer, so a PC with its CD drive working can still be
+verified. More than that cannot go untested: a survey run without HIMEM.SYS, or with
+a RAM disk or a disk cache holding some of the memory, cannot verify a board with
+memory above 1 MiB. The 64 KiB of the HMA may be DOS's, and is not counted. Reaching
 that memory also proves the keyboard controller's other job, the A20 gate, since
 HIMEM.SYS does not load without it.
+
+The survey's page says how much was not tested. A board verified with a CD-ROM
+driver's buffer left out says **Passed (128K of the memory above 1 MiB was not
+tested)**. A 386 with 4 MiB surveyed without HIMEM.SYS says **3008K of the memory
+above 1 MiB was not tested**, and is not verified.
 
 **What carries it** is the motherboard the survey is filed against: the board fitted
 in the machine, or a board surveyed on its own (its tag typed at the machine, or
@@ -4976,11 +4984,11 @@ is in it and verified.
 
 **The newest survey decides.** A later survey whose board tests fail takes
 **Verified** away, and the next one that passes gives it back, with its own date. A
-survey that did not run every board test, or did not reach all of the memory, changes
-nothing either way. Surveys are put in order by when they were taken, so one filed
-late does not outvote a newer one. **Verified** is read from the surveys themselves,
-so deleting a survey takes away what it said, and changing a survey's answer for its
-motherboard moves what it said to the board given.
+survey that did not run every board test, or left more than 128 KiB of the memory
+untested, changes nothing either way. Surveys are put in order by when they were
+taken, so one filed late does not outvote a newer one. **Verified** is read from the
+surveys themselves, so deleting a survey takes away what it said, and changing a
+survey's answer for its motherboard moves what it said to the board given.
 
 A verified board has a blue check beside its name: by the title of its page, in the
 gallery (on its card and in the table), on **Every item**, in a machine's list of

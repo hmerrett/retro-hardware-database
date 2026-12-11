@@ -16,6 +16,16 @@ need a hand is written under the release that needs it.
 
 ## Unreleased
 
+**A PC with its CD drive working can be verified.** A CD-ROM driver (UDVD2, for an
+IDE CD drive) keeps 128 KiB of the memory above 1 MiB as its buffer, which the
+survey's RAM test cannot reach, so a survey of a PC with a CD drive never verified
+its board, however well it did. Up to 128 KiB may now go untested, besides the HMA.
+The survey's page says how much was not tested: `Passed (128K of the memory above 1
+MiB was not tested)`, or `3008K of the memory above 1 MiB was not tested` where it
+was too much to verify the board. Surveys already taken are judged again as the app
+starts, and a board one of them now verifies is marked Working from below that, as
+the survey would have marked it (ADR-0060).
+
 **A survey writes its TopBench score.** A survey that ran TopBench now writes its
 score over the one recorded, so a machine's score is always its newest survey's, and
 its history says what the score was before (`Updated TopBench score from 1049 to

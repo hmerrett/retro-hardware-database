@@ -1442,3 +1442,104 @@ def test_0054_can_be_downgraded_and_upgraded_again(scratch_db_url):
         assert ports == [("Serial", 2), ("Parallel", 1)]
         assert lines == [("UART", "2× 16550A"), ("Parallel mode", "ECP")]
     engine.dispose()
+
+
+# --- 0055: 128K of the memory above 1 MiB may go untested -------------------------------
+
+# The revision 0055 builds on.
+BEFORE_128K_UNTESTED = "0054_ports_in_the_forms_words"
+
+# A Pentium with 64 MiB whose RAM test reached all of it but the 128 KiB a CD-ROM driver
+# held, as HenryBox's did; every board test passed.
+CD_DRIVER_HELD = BOARD_PASSED | {
+    "CPU": "PENTIUM",
+    "EXTKB": "64512",
+    "DETAIL_RAM": "456K, 64320K XMS, HMA: March-U, bus ok",
+}
+
+
+def test_0055_judges_every_survey_already_taken_again(scratch_db_url):
+    """With 128 KiB of the memory above 1 MiB allowed untested (ADR-0060), HenryBox's
+    board is verified from the day it runs. A survey 129 KiB short, or run without
+    HIMEM.SYS, still decides nothing, and a failed test still fails the board."""
+    engine, ids = _surveys_taken(
+        scratch_db_url,
+        [
+            ("RH-BRD2", CD_DRIVER_HELD, [_board_finding("part", "RH-BRD2")]),
+            (
+                "RH-BRD2",
+                CD_DRIVER_HELD | {"DETAIL_RAM": "456K, 64319K XMS, HMA: March-U, bus ok"},
+                [_board_finding("part", "RH-BRD2")],
+            ),
+            (
+                "RH-BRD2",
+                CD_DRIVER_HELD | {"DETAIL_RAM": "488K ok; no XMS: 64512K above 1M untested"},
+                [_board_finding("part", "RH-BRD2")],
+            ),
+            ("RH-BRD2", CD_DRIVER_HELD | {"TEST_RAM": "FAIL"}, [_board_finding("part", "RH-BRD2")]),
+        ],
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _said(conn, ids) == [
+            ("RH-BRD2", "PASS"),  # 128 KiB held by the CD-ROM driver
+            ("RH-BRD2", ""),  # 129 KiB untested
+            ("RH-BRD2", ""),  # nothing above 1 MiB tested
+            ("RH-BRD2", "FAIL"),  # its memory failed
+        ]
+    engine.dispose()
+
+
+def test_0055_marks_a_board_it_verifies_working_and_no_other(scratch_db_url):
+    """As 0053 did on its day (ADR-0057), from below Working. A board verified before
+    it, which somebody has since marked Faulty, keeps it: no survey of it is new."""
+    engine, _ = _surveys_taken(
+        scratch_db_url,
+        [
+            ("RH-MACH", BOARD_PASSED, [_board_finding("part", "RH-BRD1")]),
+            ("RH-BRD2", CD_DRIVER_HELD, [_board_finding("part", "RH-BRD2")]),
+        ],
+    )
+    up = _alembic(scratch_db_url, "upgrade", BEFORE_128K_UNTESTED)
+    assert up.returncode == 0, up.stderr
+    _mark(engine, RH_BRD1="Faulty", RH_BRD2="Untested", RH_MACH="Untested")
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn) == {
+            "RH-BRD1": "Faulty",  # verified before 0055, and marked Faulty since
+            "RH-BRD2": "Working",  # verified by 0055
+            "RH-MACH": "Untested",  # a computer with a board of its own, not marked
+        }
+    engine.dispose()
+
+
+@pytest.mark.parametrize("kept", ["Restored", "Working", "Mint"])
+def test_0055_leaves_restored_working_and_a_word_outside_the_list(scratch_db_url, kept):
+    engine, _ = _surveys_taken(
+        scratch_db_url, [("RH-BRD2", CD_DRIVER_HELD, [_board_finding("part", "RH-BRD2")])]
+    )
+    up = _alembic(scratch_db_url, "upgrade", BEFORE_128K_UNTESTED)
+    assert up.returncode == 0, up.stderr
+    _mark(engine, RH_BRD2=kept)
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-BRD2"] == kept
+    engine.dispose()
+
+
+def test_0055_can_be_downgraded_and_upgraded_again(scratch_db_url):
+    """Down, all of the memory but the HMA is wanted again, as 0052 wanted it, and the
+    conditions it raised are left: what they were is kept nowhere."""
+    engine, ids = _surveys_taken(
+        scratch_db_url, [("RH-BRD2", CD_DRIVER_HELD, [_board_finding("part", "RH-BRD2")])]
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    down = _alembic(scratch_db_url, "downgrade", BEFORE_128K_UNTESTED)
+    assert down.returncode == 0, f"downgrade from 0055 failed:\n{down.stderr}"
+    with engine.begin() as conn:
+        assert _said(conn, ids) == [("RH-BRD2", "")]
+        assert _conditions(conn)["RH-BRD2"] == "Working"
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _said(conn, ids) == [("RH-BRD2", "PASS")]
+    engine.dispose()
