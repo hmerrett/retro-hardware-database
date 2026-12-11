@@ -207,5 +207,5 @@ future reader (or a returning maintainer) doesn't have to reverse-engineer it.
   128K of the memory above 1 MiB go untested — *Accepted* (amends
   [0055](0055-a-motherboard-whose-own-tests-pass-is-verified.md))
 - [0061](0061-a-part-its-own-test-shows-working-is-marked-working.md) — A part its
-  own test shows working is marked Working — *Proposed* (amends
+  own test shows working is marked Working — *Accepted* (amends
   [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md))

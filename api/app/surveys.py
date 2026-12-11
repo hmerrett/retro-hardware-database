@@ -3024,17 +3024,28 @@ def board_line(db: Session, s: Survey) -> str:
 
 # --- Working, from a part's own test --------------------------------------------------------
 
-# The conditions a part's own test raises to Working (ADR-0061), as ADR-0043 raises the
-# machine's: blank and Untested, which say nobody has decided. A card's one test shows
-# much less than a board's eleven do, so it does not overrule a condition somebody wrote,
-# as a verified board does (ADR-0057).
-FROM_UNTESTED = frozenset({"", "untested"})
-# The conditions that say a part works, which a failure of its own test is pointed out
-# against on the survey's page.
+# A part whose own test passed is raised to Working from the conditions a verified board
+# is (BELOW_WORKING, ADR-0057), over a condition somebody chose as well (ADR-0061). The
+# conditions that say a part works, which a failure of its own test is pointed out
+# against on the survey's page instead:
 _SAYS_WORKING = frozenset({"working", "restored"})
 # How a part a survey marked Working is kept among what it filled in (`RH-K7Q2's
 # condition`), as what it filled in on a part is (`RH-K7Q2's capacity`, ADR-0059).
 _CONDITION_OF = "'s condition"
+# A floppy drive's own test (ADR-0061): the floppy test as it went for drive A: or B:,
+# read from its detail, since one test covers the controller and both drives.
+_DRIVE_A = "FDC:A"
+_DRIVE_B = "FDC:B"
+# The floppy test's detail where it read every track of the disk in A: (tinydiag's
+# `80 cyl x 2 sides, write ok, 300.1 rpm`), and where it wrote every track of B: too
+# (`, B: ok`, with /WRITEB). It passes without reading A: where A: is empty (`IRQ6 ok;
+# no disk in A: to read`), which shows the controller and nothing of the drive.
+_READ_A = re.compile(r"^\d+ cyl x \d side")
+_WROTE_B = ", B: ok"
+# The memory tests, which test all the memory the PC counts and not one card's.
+_RAM_TESTS = ["RAM", "RAMSYS"]
+# A part's own tests in its history line's words, where they are not the board's.
+_OWN_TEST_WORDS = {"RAM": "memory", "RAMSYS": "memory", _DRIVE_A: "floppy", _DRIVE_B: "floppy"}
 
 
 class PartTest(NamedTuple):
@@ -3051,13 +3062,22 @@ def _has_floppy(db: Session, tag: str) -> bool:
     return row.first() is not None
 
 
+def _is_memory(db: Session, tag: str) -> bool:
+    """Whether a part is a memory card or module: the part form's Memory type."""
+    part = _part(db, tag)
+    return part is not None and part.type == "ram"
+
+
 def _own_tests(db: Session, keys: Mapping[str, str], f: Finding) -> list[str] | None:
     """The tests, by tinydiag's names, of the part a finding names (ADR-0061): the video
     memory, for the video card; the serial and parallel tests for the card with the
     ports, as it has those ports, and the floppy test where its record lists a floppy
-    controller, since the survey cannot tell whose controller answered. None where no
-    test is of it. The network card needs none, and has none: the survey came through
-    it."""
+    controller, since the survey cannot tell whose controller answered; the floppy test
+    as it went for drive A: or B:, for that drive; and both memory tests, for a memory
+    card given under Anything else, since its memory is among what the PC counts and
+    they test all of that. None where no test is of it. The network card needs none, and
+    has none: the survey came through it."""
+    tag = (f["part"] or "").upper()
     if f["kind"] == "video":
         return ["VRAM"]
     if f["kind"] == "nic":
@@ -3065,42 +3085,87 @@ def _own_tests(db: Session, keys: Mapping[str, str], f: Finding) -> list[str] | 
     if f["kind"] == "ports":
         serial, parallel = _ports(keys)
         tests = (["COM"] if serial else []) + (["LPT"] if parallel else [])
-        return tests + (["FDC"] if _has_floppy(db, (f["part"] or "").upper()) else [])
+        return tests + (["FDC"] if _has_floppy(db, tag) else [])
+    if f["thing"] in ("FLOPPY1", "FLOPPY2"):
+        return [_DRIVE_A if f["thing"] == "FLOPPY1" else _DRIVE_B]
+    if f["kind"] == "extra" and _is_memory(db, tag):
+        return list(_RAM_TESTS)
     return None
+
+
+def _result(keys: Mapping[str, str], name: str) -> str:
+    """How one of a part's own tests went: its TEST_ key, or for a floppy drive the
+    floppy test as it went for that drive. Drive A: passes where the test read every
+    track of its disk, and fails where the test failed on A: (its boot sector, a track,
+    its speed or the write); drive B: passes where /WRITEB wrote every track of it, and
+    fails where a track of it would not write. A controller that did not answer, and a
+    test that passed with no disk in A:, say nothing of either drive."""
+    result = keys.get(f"TEST_{name.partition(':')[0]}", "").strip().upper()
+    if name not in (_DRIVE_A, _DRIVE_B):
+        return result
+    detail = keys.get("DETAIL_FDC", "").strip()
+    if name == _DRIVE_A:
+        passed, failed = bool(_READ_A.match(detail)), detail.startswith("A:")
+    else:
+        passed, failed = detail.endswith(_WROTE_B), detail.startswith("B:") and " at cyl " in detail
+    if result == "PASS":
+        return "PASS" if passed else ""
+    return "FAIL" if result == "FAIL" and failed else ""
 
 
 def _verdict(keys: Mapping[str, str], tests: list[str]) -> PartTest:
     """A part's own tests, together: a failure fails it, and otherwise each must have
     passed or it decides nothing. NA among them is a test that did not try the part (a
-    floppy controller with no drive), so it decides nothing either."""
-    results = {name: keys.get(f"TEST_{name}", "").strip().upper() for name in tests}
+    floppy controller with no drive), so it decides nothing either. A memory card is
+    shown working only where all the memory was tested, as a verified board's is: no
+    more than 128 KiB above 1 MiB left out (ADR-0060)."""
+    results = {name: _result(keys, name) for name in tests}
     if not results:
         return PartTest("PASS", "the survey came through it")
-    failed = [_TEST_WORDS.get(name, name) for name, r in results.items() if r == "FAIL"]
+    plural = "s" if len(results) > 1 else ""
+
+    def words(names: list[str]) -> str:
+        said = [_OWN_TEST_WORDS.get(n) or _TEST_WORDS.get(n, n) for n in names]
+        return _joined(list(dict.fromkeys(said)))
+
+    failed = [name for name, r in results.items() if r == "FAIL"]
     if failed:
-        return PartTest(
-            "FAIL", f"its {_joined(failed)} test{'s' if len(failed) > 1 else ''} failed"
-        )
+        return PartTest("FAIL", f"its {words(failed)} test{'s' if len(failed) > 1 else ''} failed")
     if any(r != "PASS" for r in results.values()):
         return PartTest("", "not every test of it was run")
-    words = [_TEST_WORDS.get(name, name) for name in results]
-    return PartTest("PASS", f"its {_joined(words)} test{'s' if len(words) > 1 else ''} passed")
+    if "RAM" in results:
+        untested = untested_kb(keys)
+        if untested is None:
+            return PartTest("", "the memory above 1 MiB was not all tested")
+        if untested > _UNTESTED_KB:
+            return PartTest("", f"{untested}K of the memory above 1 MiB was not tested")
+    return PartTest("PASS", f"its {words(list(results))} test{plural} passed")
 
 
 def part_tests(db: Session, keys: Mapping[str, str], found: list[Finding]) -> dict[str, PartTest]:
     """What a survey's tests said of each part of its own that a test is of (MANUAL §23,
     "A part its own test shows working"), by tag: the video card, the network card, the
-    card with the ports. A part given for more than one of them is judged on all their
-    tests together. Built into the motherboard, left out or not answered yet, a finding
-    names no part, and the motherboard goes by its own tests (ADR-0055)."""
+    card with the ports, a floppy drive, a memory card. A part given for more than one of
+    them is judged on all their tests together. A card given for the expanded memory the
+    survey found decides nothing, since no test reaches expanded memory. Built into the
+    motherboard, left out or not answered yet, a finding names no part, and the
+    motherboard goes by its own tests (ADR-0055)."""
     tests_of: dict[str, list[str]] = {}
+    expanded: set[str] = set()
     for f in found:
         if f["answer"] != PART or not f["part"]:
             continue
+        if f["thing"] == "EMS":
+            expanded.add(f["part"].upper())
         tests = _own_tests(db, keys, f)
         if tests is not None:
             tests_of.setdefault(f["part"].upper(), []).extend(tests)
-    return {tag: _verdict(keys, list(dict.fromkeys(tests))) for tag, tests in tests_of.items()}
+    return {
+        tag: PartTest("", "its expanded memory is not tested")
+        if tag in expanded
+        else _verdict(keys, list(dict.fromkeys(tests)))
+        for tag, tests in tests_of.items()
+    }
 
 
 def _decided_since(db: Session, s: Survey, tag: str) -> bool:
@@ -3128,11 +3193,12 @@ def _mark_parts(
     done: Filing,
     only: str | None = None,
 ) -> None:
-    """Mark Working each part whose own test passed in this survey, from blank or
-    Untested, where no newer survey has said otherwise (ADR-0061); `only` the one part an
-    answer on the page has just given. A part recorded Faulty whose test passed, and one
-    recorded Working or Restored whose test failed, is pointed out instead. A survey
-    never writes Faulty, and a motherboard is ADR-0057's."""
+    """Mark Working each part whose own test passed in this survey, where no newer survey
+    has said otherwise (ADR-0061); `only` the one part an answer on the page has just
+    given. As a verified board is (ADR-0057), it is raised from any condition below
+    Working, a chosen one too, and every survey that passes it raises it again. A part
+    recorded Working or Restored whose test failed is pointed out instead: a survey never
+    writes Faulty, and a motherboard is ADR-0057's."""
     for tag, said in part_tests(db, keys, found).items():
         if not said.result or (only is not None and tag != only.upper()):
             continue
@@ -3141,17 +3207,20 @@ def _mark_parts(
             continue
         recorded = (part.condition or "").strip()
         was = recorded.casefold()
-        if said.result == "PASS" and was in FROM_UNTESTED and not _decided_since(db, s, tag):
+        if said.result == "PASS" and was in BELOW_WORKING and not _decided_since(db, s, tag):
             part.condition = "Working"
             done.filled.append(f"{tag}{_CONDITION_OF}")
+            # A condition somebody chose is said, so that what it said is not lost.
+            chosen = f" It was {recorded}." if was not in ("", "untested") else ""
             row = add_log(
-                db, tag, f"Marked Working in a survey of {s.machine}: {said.why}.", SURVEY_ENTRY
+                db,
+                tag,
+                f"Marked Working in a survey of {s.machine}: {said.why}.{chosen}",
+                SURVEY_ENTRY,
             )
             if row is not None:
                 row.created_at = s.taken
-        elif (said.result == "PASS" and was == "faulty") or (
-            said.result == "FAIL" and was in _SAYS_WORKING
-        ):
+        elif said.result == "FAIL" and was in _SAYS_WORKING:
             done.differs.append(
                 {"field": f"{tag}{_CONDITION_OF}", "recorded": recorded, "found": said.why}
             )

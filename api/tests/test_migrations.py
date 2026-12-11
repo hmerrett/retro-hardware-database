@@ -1553,8 +1553,14 @@ BEFORE_PARTS_WORKING = "0055_verified_128k_untested"
 PORTS_PASSED = {"COM1": "03F8 16550A", "LPT1": "0378", "TEST_COM": "PASS", "TEST_LPT": "PASS"}
 
 
-def _found(kind, part, answer="part"):
-    return {"thing": kind.upper(), "kind": kind, "answer": answer, "part": part}
+# The floppy test's detail where it read every track of the disk in A:.
+DISK_READ = {"TEST_FDC": "PASS", "DETAIL_FDC": "80 cyl x 2 sides, write ok, 300.1 rpm"}
+# Both memory tests passed on an 8088, which has no memory above 1 MiB.
+MEMORY_PASSED = {"CPU": "8088", "TEST_RAM": "PASS", "TEST_RAMSYS": "PASS"}
+
+
+def _found(kind, part, answer="part", thing=None):
+    return {"thing": thing or kind.upper(), "kind": kind, "answer": answer, "part": part}
 
 
 def _parts_surveyed(scratch_db_url, parts, surveys):
@@ -1602,8 +1608,9 @@ def _parts_surveyed(scratch_db_url, parts, surveys):
 def test_0056_marks_each_part_its_own_test_showed_working(scratch_db_url):
     """From the surveys already taken, by ADR-0061's rule: the video card by its video
     memory, the network card the survey came through, the card with the ports by the
-    tests of the ports it has, from blank or Untested, as the newest survey to decide
-    said."""
+    tests of the ports it has, floppy drive A: where the floppy test read its disk, and a
+    memory card given under Anything else by both memory tests, as the newest survey to
+    decide said."""
     engine = _parts_surveyed(
         scratch_db_url,
         [
@@ -1614,6 +1621,11 @@ def test_0056_marks_each_part_its_own_test_showed_working(scratch_db_url):
             ("RH-IO02", "io", "", ["Floppy", "Serial", "Parallel"]),
             ("RH-SND1", "sound", "", []),
             ("RH-VID3", "video", "", []),
+            ("RH-FDD1", "storage", "", []),
+            ("RH-FDD2", "storage", "", []),
+            ("RH-RAM1", "ram", "Untested", []),
+            ("RH-RAM2", "ram", "", []),
+            ("RH-RAM3", "ram", "", []),
         ],
         [
             (
@@ -1638,6 +1650,40 @@ def test_0056_marks_each_part_its_own_test_showed_working(scratch_db_url):
             ("2026-11-01 13:00:00", {"TEST_VRAM": "SKIP"}, [_found("video", "RH-VID2")]),
             # Built into the motherboard, it names no part.
             ("2026-11-01 14:00:00", {"TEST_VRAM": "PASS"}, [_found("video", None, "machine")]),
+            # Drive A: read its disk; then it failed on the controller, which says nothing
+            # of it. The other drive passed only with no disk in it.
+            ("2026-11-01 15:00:00", DISK_READ, [_found("drive", "RH-FDD1", thing="FLOPPY1")]),
+            (
+                "2026-11-01 16:00:00",
+                {"TEST_FDC": "FAIL", "DETAIL_FDC": "no IRQ6 after controller reset"},
+                [_found("drive", "RH-FDD1", thing="FLOPPY1")],
+            ),
+            (
+                "2026-11-01 17:00:00",
+                {"TEST_FDC": "PASS", "DETAIL_FDC": "IRQ6 ok; no disk in A: to read"},
+                [_found("drive", "RH-FDD2", thing="FLOPPY1")],
+            ),
+            # A memory card under Anything else whose memory all passed; one whose memory
+            # above 1 MiB went untested; and one given for the expanded memory too.
+            (
+                "2026-11-01 18:00:00",
+                MEMORY_PASSED | {"EMS_KB": "2048"},
+                [
+                    _found("extra", "RH-RAM1", thing="EXTRA1"),
+                    _found("extra", "RH-RAM3", thing="EXTRA2"),
+                    _found("card", "RH-RAM3", thing="EMS"),
+                ],
+            ),
+            (
+                "2026-11-01 19:00:00",
+                MEMORY_PASSED
+                | {
+                    "CPU": "80386",
+                    "EXTKB": "3072",
+                    "DETAIL_RAM": "516K ok; no XMS: 3072K above 1M untested",
+                },
+                [_found("extra", "RH-RAM2", thing="EXTRA1")],
+            ),
         ],
     )
     assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
@@ -1651,22 +1697,36 @@ def test_0056_marks_each_part_its_own_test_showed_working(scratch_db_url):
             "RH-IO02": "",  # it has a floppy controller, which failed
             "RH-SND1": "",  # no test is of a sound card
             "RH-VID3": "",  # no survey named it
+            "RH-FDD1": "Working",  # the floppy test read its disk
+            "RH-FDD2": "",  # there was no disk in it to read
+            "RH-RAM1": "Working",  # all the memory passed
+            "RH-RAM2": "",  # 3 MiB above 1 MiB went untested
+            "RH-RAM3": "",  # no test reaches expanded memory
         }
     engine.dispose()
 
 
 @pytest.mark.parametrize(
-    "kept", ["Partially working", "Faulty", "For parts/repair", "Restored", "Working", "Mint"]
+    ("was", "now"),
+    [
+        # Below Working, a condition somebody chose too, as a verified board's (ADR-0057).
+        ("Partially working", "Working"),
+        ("Faulty", "Working"),
+        ("For parts/repair", "Working"),
+        ("Restored", "Restored"),
+        ("Working", "Working"),
+        ("Mint", "Mint"),
+    ],
 )
-def test_0056_leaves_a_condition_somebody_chose(scratch_db_url, kept):
+def test_0056_raises_what_is_below_working_and_leaves_the_rest(scratch_db_url, was, now):
     engine = _parts_surveyed(
         scratch_db_url,
-        [("RH-VID1", "video", kept, [])],
+        [("RH-VID1", "video", was, [])],
         [("2026-11-01 09:00:00", {"TEST_VRAM": "PASS"}, [_found("video", "RH-VID1")])],
     )
     assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
     with engine.begin() as conn:
-        assert _conditions(conn)["RH-VID1"] == kept
+        assert _conditions(conn)["RH-VID1"] == now
     engine.dispose()
 
 

@@ -3519,6 +3519,12 @@ class TestAVerifiedBoardIsWorking:
 VIDEO_PASSED = {"VIDEO": "VGA", "TEST_VRAM": "PASS"}
 # A serial and a parallel port, both of whose tests passed.
 PORTS_PASSED = {"COM1": "03F8 16550A", "LPT1": "0378", "TEST_COM": "PASS", "TEST_LPT": "PASS"}
+# Drive A: and the floppy test, which read every track of the disk in it.
+DISK_READ = {
+    "FLOPPY1": "1.44M",
+    "TEST_FDC": "PASS",
+    "DETAIL_FDC": "80 cyl x 2 sides, write ok, 300.1 rpm",
+}
 
 
 def card(part, ptype: str = "video", **fields) -> str:
@@ -3529,9 +3535,10 @@ def card(part, ptype: str = "video", **fields) -> str:
 
 
 class TestAPartItsOwnTestShowsWorking:
-    """The video card, the network card and the card with the ports each have a test of
-    their own, and a survey that passes it marks the card Working from blank or Untested
-    (MANUAL §23, "A part its own test shows working"; ADR-0061)."""
+    """The video card, the network card, the card with the ports, a floppy drive and a
+    memory card each have a test of their own, and a survey that passes it marks the part
+    Working from any condition below that, as a verified board is (MANUAL §23, "A part
+    its own test shows working"; ADR-0061)."""
 
     @pytest.mark.parametrize("was", ["", "Untested"])
     def test_a_video_card_whose_memory_passed_is_marked_working(self, client, computer, part, was):
@@ -3613,23 +3620,37 @@ class TestAPartItsOwnTestShowsWorking:
         survey(client, TAG=computer()["asset_id"], SOUND="220 3.02", SOUND_ANSWER=tag)
         assert condition(client, tag) == ""
 
-    @pytest.mark.parametrize(
-        "kept", ["Partially working", "Faulty", "For parts/repair", "Restored", "Mint"]
-    )
-    def test_a_condition_somebody_chose_is_left(self, client, computer, part, kept):
-        """A card's one test shows less than a board's eleven do."""
+    @pytest.mark.parametrize("was", ["Partially working", "Faulty", "For parts/repair"])
+    def test_a_chosen_condition_below_working_is_raised(self, client, computer, part, was):
+        """As a verified board's is: the newest test is the part's newest word."""
+        tag = card(part, condition=was)
+        made = survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **VIDEO_PASSED)
+        assert condition(client, tag) == "Working"
+        assert f"{tag}'s condition" not in [d["field"] for d in made["differs"]]
+
+    @pytest.mark.parametrize("kept", ["Restored", "Mint"])
+    def test_restored_and_words_the_rule_does_not_know_are_left(self, client, computer, part, kept):
         tag = card(part, condition=kept)
         survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **VIDEO_PASSED)
         assert condition(client, tag) == kept
 
-    def test_a_faulty_card_whose_test_passed_is_pointed_out(self, client, computer, part):
-        tag = card(part, condition="Faulty")
-        made = survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **VIDEO_PASSED)
-        assert {
-            "field": f"{tag}'s condition",
-            "recorded": "Faulty",
-            "found": "its video memory test passed",
-        } in made["differs"]
+    def test_every_survey_that_passes_it_raises_it_again(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-01T09:30:00", **VIDEO_PASSED)
+        mark(client, tag, "Faulty")
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-02T09:30:00", **VIDEO_PASSED)
+        assert condition(client, tag) == "Working"
+
+    def test_the_history_says_what_condition_it_raised(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part, condition="Partially working")
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, **VIDEO_PASSED)
+        (line,) = lines(client, tag, "survey")
+        assert line["message"] == (
+            f"Marked Working in a survey of {machine}: its video memory test passed. "
+            "It was Partially working."
+        )
 
     @pytest.mark.parametrize("was", ["Working", "Restored"])
     def test_a_later_failure_leaves_the_condition_and_is_pointed_out(
@@ -3664,6 +3685,148 @@ class TestAPartItsOwnTestShowsWorking:
         survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-02T09:30:00", **skipped)
         file_it(client, late, machine)
         assert condition(client, tag) == "Working"
+
+    # A floppy drive: drive A: by the floppy test where it read the disk, and drive B:
+    # where /WRITEB wrote every track of it.
+
+    def test_drive_a_is_marked_where_the_floppy_test_read_its_disk(self, client, computer, part):
+        tag = card(part, "storage")
+        survey(client, TAG=computer()["asset_id"], FLOPPY1_ANSWER=tag, **DISK_READ)
+        assert condition(client, tag) == "Working"
+        # Its kind, media and size are filled in too, on a line of their own.
+        (line,) = [e for e in lines(client, tag, "survey") if e["message"].startswith("Marked")]
+        assert line["message"].endswith(": its floppy test passed.")
+
+    @pytest.mark.parametrize(
+        "detail",
+        [
+            "IRQ6 ok; no disk in A: to read",
+            "IRQ6 ok; no memory to read A:",
+            "boot sector read (no BPB)",
+        ],
+    )
+    def test_not_where_the_test_passed_without_reading_it(self, client, computer, part, detail):
+        """With no disk in A:, the test shows the controller and nothing of the drive."""
+        tag = card(part, "storage")
+        tests = DISK_READ | {"DETAIL_FDC": detail}
+        survey(client, TAG=computer()["asset_id"], FLOPPY1_ANSWER=tag, **tests)
+        assert condition(client, tag) == ""
+
+    @pytest.mark.parametrize(
+        ("detail", "pointed_out"),
+        [
+            ("A: address mark not found at cyl 75 head 1", True),
+            ("A: boot sector: seek failed", True),
+            ("A: drive speed 270.4 rpm", True),
+            # The controller did not answer: nothing of the drive was tried.
+            ("no IRQ6 after controller reset", False),
+            ("controller not ready after reset, MSR 80h", False),
+        ],
+    )
+    def test_a_failure_on_a_counts_against_it_and_one_of_the_controller_does_not(
+        self, client, computer, part, detail, pointed_out
+    ):
+        tag = card(part, "storage", condition="Working")
+        tests = DISK_READ | {"RESULT": "FAIL", "TEST_FDC": "FAIL", "DETAIL_FDC": detail}
+        made = survey(client, TAG=computer()["asset_id"], FLOPPY1_ANSWER=tag, **tests)
+        assert condition(client, tag) == "Working"
+        differs = {
+            "field": f"{tag}'s condition",
+            "recorded": "Working",
+            "found": "its floppy test failed",
+        }
+        assert (differs in made["differs"]) is pointed_out
+
+    @pytest.mark.parametrize(
+        ("detail", "now"),
+        [
+            ("80 cyl x 2 sides, write ok, 300.1 rpm, B: ok", "Working"),
+            ("80 cyl x 2 sides, write ok, 300.1 rpm", ""),
+        ],
+    )
+    def test_drive_b_is_marked_where_the_test_wrote_every_track_of_it(
+        self, client, computer, part, detail, now
+    ):
+        tag = card(part, "storage")
+        tests = DISK_READ | {"FLOPPY2": "720K", "DETAIL_FDC": detail}
+        survey(client, TAG=computer()["asset_id"], FLOPPY2_ANSWER=tag, **tests)
+        assert condition(client, tag) == now
+
+    def test_a_failed_track_on_b_is_held_against_b_alone(self, client, computer, part):
+        a, b = (
+            card(part, "storage", condition="Working"),
+            card(part, "storage", condition="Working"),
+        )
+        tests = DISK_READ | {
+            "FLOPPY2": "720K",
+            "RESULT": "FAIL",
+            "TEST_FDC": "FAIL",
+            "DETAIL_FDC": "B: sector not found at cyl 3 head 0",
+        }
+        made = survey(
+            client, TAG=computer()["asset_id"], FLOPPY1_ANSWER=a, FLOPPY2_ANSWER=b, **tests
+        )
+        assert [d["field"] for d in made["differs"] if "'s condition" in d["field"]] == [
+            f"{b}'s condition"
+        ]
+
+    # A memory card given under Anything else: by both memory tests, with all the memory
+    # the PC counts tested, as a verified board's must be.
+
+    def test_a_memory_card_is_marked_where_all_the_memory_passed(self, client, computer, part):
+        tag = card(part, "ram")
+        survey(client, TAG=computer()["asset_id"], EXTRA1_ANSWER=tag, **BOARD_PASSED)
+        assert condition(client, tag) == "Working"
+        (line,) = lines(client, tag, "survey")
+        assert line["message"].endswith(": its memory tests passed.")
+
+    @pytest.mark.parametrize(("test", "said"), [("RAM", "FAIL"), ("RAMSYS", "SKIP")])
+    def test_not_where_either_memory_test_did_not_pass(self, client, computer, part, test, said):
+        tag = card(part, "ram")
+        tests = BOARD_PASSED | {f"TEST_{test}": said}
+        survey(client, TAG=computer()["asset_id"], EXTRA1_ANSWER=tag, **tests)
+        assert condition(client, tag) == ""
+
+    @pytest.mark.parametrize(
+        ("tests", "now"),
+        [
+            (ABOVE_1MIB, "Working"),
+            # Under HIMEM.SYS, a CD-ROM driver's 128K buffer aside (ADR-0060).
+            (ABOVE_1MIB | {"DETAIL_RAM": "512K, 2880K XMS, HMA: March-U, bus ok"}, "Working"),
+            (ABOVE_1MIB | {"DETAIL_RAM": "516K ok; no XMS: 3072K above 1M untested"}, ""),
+            # The report did not say how much there is above 1 MiB.
+            (ABOVE_1MIB | {"EXTKB": None}, ""),
+        ],
+    )
+    def test_nor_where_the_memory_above_1_mib_was_not_all_tested(
+        self, client, computer, part, tests, now
+    ):
+        tag = card(part, "ram")
+        survey(client, TAG=computer()["asset_id"], EXTRA1_ANSWER=tag, **tests)
+        assert condition(client, tag) == now
+
+    @pytest.mark.parametrize("given", [["EMS"], ["EMS", "EXTRA1"]])
+    def test_nor_a_card_given_for_the_expanded_memory(self, client, computer, part, given):
+        """No test reaches expanded memory."""
+        tag = card(part, "ram")
+        answers = {f"{thing}_ANSWER": tag for thing in given}
+        tests = BOARD_PASSED | {"EMS_KB": "2048"}
+        survey(client, TAG=computer()["asset_id"], **tests | answers)
+        assert condition(client, tag) == ""
+
+    def test_another_part_given_under_anything_else_is_not(self, client, computer, part):
+        tag = card(part, "io")
+        survey(client, TAG=computer()["asset_id"], EXTRA1_ANSWER=tag, **BOARD_PASSED)
+        assert condition(client, tag) == ""
+
+    def test_a_working_memory_card_whose_memory_failed_is_pointed_out(self, client, computer, part):
+        tag = card(part, "ram", condition="Working")
+        made = survey(client, TAG=computer()["asset_id"], EXTRA1_ANSWER=tag, **BOARD_FAILED)
+        assert {
+            "field": f"{tag}'s condition",
+            "recorded": "Working",
+            "found": "its memory test failed",
+        } in made["differs"]
 
     def test_giving_the_card_on_the_surveys_page_marks_it(self, client, computer, part):
         tag = card(part)

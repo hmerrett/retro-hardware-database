@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3652 behaviours, from 100 files.*
+*3665 behaviours, from 100 files.*
 
 
 ## A barcode takes the room the words leave
@@ -166,7 +166,7 @@ Regenerate with:
 
 ## A machine that reports itself
 
-*test_a_machine_that_reports_itself.py — 419 behaviours*
+*test_a_machine_that_reports_itself.py — 432 behaviours*
 
 
 **What it takes**
@@ -671,13 +671,28 @@ Regenerate with:
   It is the board's, and the board goes by its own tests.
 - a part no test is of is never marked  
   A sound card is found and named, and nothing tests it.
-- a condition somebody chose is left  
-  A card's one test shows less than a board's eleven do.
-- a faulty card whose test passed is pointed out
+- a chosen condition below working is raised  
+  As a verified board's is: the newest test is the part's newest word.
+- restored and words the rule does not know are left
+- every survey that passes it raises it again
+- the history says what condition it raised
 - a later failure leaves the condition and is pointed out  
   A survey never writes Faulty.
 - a survey filed late marks nothing a newer one failed
 - one filed late still marks what no newer one decided
+- drive a is marked where the floppy test read its disk
+- not where the test passed without reading it  
+  With no disk in A:, the test shows the controller and nothing of the drive.
+- a failure on a counts against it and one of the controller does not
+- drive b is marked where the test wrote every track of it
+- a failed track on b is held against b alone
+- a memory card is marked where all the memory passed
+- not where either memory test did not pass
+- nor where the memory above 1 mib was not all tested
+- nor a card given for the expanded memory  
+  No test reaches expanded memory.
+- another part given under anything else is not
+- a working memory card whose memory failed is pointed out
 - giving the card on the surveys page marks it
 - so does making a new part of it
 - a part made at the machine is marked
@@ -4127,8 +4142,8 @@ Regenerate with:
 - 0055 can be downgraded and upgraded again  
   Down, all of the memory but the HMA is wanted again, as 0052 wanted it, and the conditions it raised are left: what they were is kept nowhere.
 - 0056 marks each part its own test showed working  
-  From the surveys already taken, by ADR-0061's rule: the video card by its video memory, the network card the survey came through, the card with the ports by the tests of the ports it has, from blank or Untested, as the newest survey to decide said.
-- 0056 leaves a condition somebody chose
+  From the surveys already taken, by ADR-0061's rule: the video card by its video memory, the network card the survey came through, the card with the ports by the tests of the ports it has, floppy drive A: where the floppy test read its disk, and a memory card given under Anything else by both memory tests, as the newest survey to decide said.
+- 0056 raises what is below working and leaves the rest
 - 0056 can be downgraded and upgraded again  
   Down, the conditions it raised are left: what they were is kept nowhere.
 
