@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3626 behaviours, from 100 files.*
+*3652 behaviours, from 100 files.*
 
 
 ## A barcode takes the room the words leave
@@ -166,7 +166,7 @@ Regenerate with:
 
 ## A machine that reports itself
 
-*test_a_machine_that_reports_itself.py — 396 behaviours*
+*test_a_machine_that_reports_itself.py — 419 behaviours*
 
 
 **What it takes**
@@ -654,6 +654,38 @@ Regenerate with:
 - a board in a machine says so on its own line
 - a faulty board it verifies is not pointed out  
   It is no longer a difference: the condition has been changed.
+
+**A part its own test shows working**
+
+- a video card whose memory passed is marked working
+- one whose memory failed or was not tested is not
+- the network card the survey came through is marked working  
+  It needs no test: the report reached the register through it.
+- so is a bench card
+- the card with the ports goes by its serial and parallel tests
+- every one of them must pass
+- the floppy test counts where the card lists a floppy controller
+- a card given for two things needs both to pass  
+  A Hercules card, given for the video and for its parallel port.
+- video built into the motherboard marks no card  
+  It is the board's, and the board goes by its own tests.
+- a part no test is of is never marked  
+  A sound card is found and named, and nothing tests it.
+- a condition somebody chose is left  
+  A card's one test shows less than a board's eleven do.
+- a faulty card whose test passed is pointed out
+- a later failure leaves the condition and is pointed out  
+  A survey never writes Faulty.
+- a survey filed late marks nothing a newer one failed
+- one filed late still marks what no newer one decided
+- giving the card on the surveys page marks it
+- so does making a new part of it
+- a part made at the machine is marked
+- deleting the survey leaves it
+- the parts history says so dated with the survey
+- the machines line names the parts it marked
+- without too where the machine was not marked
+- the receipt at the machine says so
 
 **RO ms**
 
@@ -4015,7 +4047,7 @@ Regenerate with:
 
 ## Migrations
 
-*test_migrations.py — 46 behaviours*
+*test_migrations.py — 49 behaviours*
 
 - upgrade head on empty database  
   A fresh database migrates cleanly to head.
@@ -4094,6 +4126,11 @@ Regenerate with:
 - 0055 leaves restored working and a word outside the list
 - 0055 can be downgraded and upgraded again  
   Down, all of the memory but the HMA is wanted again, as 0052 wanted it, and the conditions it raised are left: what they were is kept nowhere.
+- 0056 marks each part its own test showed working  
+  From the surveys already taken, by ADR-0061's rule: the video card by its video memory, the network card the survey came through, the card with the ports by the tests of the ports it has, from blank or Untested, as the newest survey to decide said.
+- 0056 leaves a condition somebody chose
+- 0056 can be downgraded and upgraded again  
+  Down, the conditions it raised are left: what they were is kept nowhere.
 
 
 ## Model pages

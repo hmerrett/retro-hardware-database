@@ -3513,6 +3513,238 @@ class TestAVerifiedBoardIsWorking:
         assert not [d for d in made["differs"] if d["field"] == "condition"]
 
 
+# --- a part its own test shows working ----------------------------------------------------
+
+# A video card the BIOS shows, whose memory passed.
+VIDEO_PASSED = {"VIDEO": "VGA", "TEST_VRAM": "PASS"}
+# A serial and a parallel port, both of whose tests passed.
+PORTS_PASSED = {"COM1": "03F8 16550A", "LPT1": "0378", "TEST_COM": "PASS", "TEST_LPT": "PASS"}
+
+
+def card(part, ptype: str = "video", **fields) -> str:
+    """A card the register has, kept nowhere yet, as a tag. A video card already says
+    what the survey reads of it, so nothing is filled in on it."""
+    specs = {"specs": "Type: VGA"} if ptype == "video" else {}
+    return part(type=ptype, model="Card", **specs | fields)["asset_id"]
+
+
+class TestAPartItsOwnTestShowsWorking:
+    """The video card, the network card and the card with the ports each have a test of
+    their own, and a survey that passes it marks the card Working from blank or Untested
+    (MANUAL §23, "A part its own test shows working"; ADR-0061)."""
+
+    @pytest.mark.parametrize("was", ["", "Untested"])
+    def test_a_video_card_whose_memory_passed_is_marked_working(self, client, computer, part, was):
+        tag = card(part, condition=was)
+        survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **VIDEO_PASSED)
+        assert condition(client, tag) == "Working"
+
+    @pytest.mark.parametrize("said", ["FAIL", "SKIP", "NOTRUN", "NA", None])
+    def test_one_whose_memory_failed_or_was_not_tested_is_not(self, client, computer, part, said):
+        tag = card(part)
+        tests = VIDEO_PASSED | {"TEST_VRAM": said}
+        survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **tests)
+        assert condition(client, tag) == ""
+
+    def test_the_network_card_the_survey_came_through_is_marked_working(
+        self, client, computer, part
+    ):
+        """It needs no test: the report reached the register through it."""
+        tag = card(part, "network")
+        failed = {"RESULT": "FAIL", "TEST_CPU": "FAIL"}
+        survey(client, TAG=computer()["asset_id"], NIC_ANSWER=tag, **NIC | failed)
+        assert condition(client, tag) == "Working"
+
+    def test_so_is_a_bench_card(self, client, bench_card):
+        card_on_bench, _bench = bench_card()
+        assert condition(client, card_on_bench["asset_id"]) == "Working"
+
+    def test_the_card_with_the_ports_goes_by_its_serial_and_parallel_tests(
+        self, client, computer, part
+    ):
+        tag = card(part, "io")
+        survey(client, TAG=computer()["asset_id"], PORTS_ANSWER=tag, **PORTS_PASSED)
+        assert condition(client, tag) == "Working"
+
+    @pytest.mark.parametrize("test", ["COM", "LPT"])
+    @pytest.mark.parametrize("said", ["FAIL", "SKIP"])
+    def test_every_one_of_them_must_pass(self, client, computer, part, test, said):
+        tag = card(part, "io")
+        tests = PORTS_PASSED | {f"TEST_{test}": said}
+        survey(client, TAG=computer()["asset_id"], PORTS_ANSWER=tag, **tests)
+        assert condition(client, tag) == ""
+
+    @pytest.mark.parametrize(
+        ("ports", "floppy", "now"),
+        [
+            ("Floppy, Serial, Parallel", "PASS", "Working"),
+            ("Floppy, Serial, Parallel", "FAIL", ""),
+            # No floppy drive: the card's controller was not tried.
+            ("Floppy, Serial, Parallel", "NA", ""),
+            # Whose controller answered is not the card's to answer for.
+            ("Serial, Parallel", "FAIL", "Working"),
+        ],
+    )
+    def test_the_floppy_test_counts_where_the_card_lists_a_floppy_controller(
+        self, client, computer, part, ports, floppy, now
+    ):
+        tag = card(part, "io", specs=f"Ports: {ports}")
+        tests = PORTS_PASSED | {"TEST_FDC": floppy}
+        survey(client, TAG=computer()["asset_id"], PORTS_ANSWER=tag, **tests)
+        assert condition(client, tag) == now
+
+    def test_a_card_given_for_two_things_needs_both_to_pass(self, client, computer, part):
+        """A Hercules card, given for the video and for its parallel port."""
+        tag = card(part)
+        tests = VIDEO_PASSED | {"LPT1": "03BC", "TEST_LPT": "FAIL"}
+        survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, PORTS_ANSWER=tag, **tests)
+        assert condition(client, tag) == ""
+
+    def test_video_built_into_the_motherboard_marks_no_card(self, client, computer, part):
+        """It is the board's, and the board goes by its own tests."""
+        machine = computer()["asset_id"]
+        tag = card(part, computer_id=machine)
+        survey(client, TAG=machine, VIDEO_ANSWER="MACHINE", **VIDEO_PASSED)
+        assert condition(client, tag) == ""
+
+    def test_a_part_no_test_is_of_is_never_marked(self, client, computer, part):
+        """A sound card is found and named, and nothing tests it."""
+        tag = card(part, "sound")
+        survey(client, TAG=computer()["asset_id"], SOUND="220 3.02", SOUND_ANSWER=tag)
+        assert condition(client, tag) == ""
+
+    @pytest.mark.parametrize(
+        "kept", ["Partially working", "Faulty", "For parts/repair", "Restored", "Mint"]
+    )
+    def test_a_condition_somebody_chose_is_left(self, client, computer, part, kept):
+        """A card's one test shows less than a board's eleven do."""
+        tag = card(part, condition=kept)
+        survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **VIDEO_PASSED)
+        assert condition(client, tag) == kept
+
+    def test_a_faulty_card_whose_test_passed_is_pointed_out(self, client, computer, part):
+        tag = card(part, condition="Faulty")
+        made = survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **VIDEO_PASSED)
+        assert {
+            "field": f"{tag}'s condition",
+            "recorded": "Faulty",
+            "found": "its video memory test passed",
+        } in made["differs"]
+
+    @pytest.mark.parametrize("was", ["Working", "Restored"])
+    def test_a_later_failure_leaves_the_condition_and_is_pointed_out(
+        self, client, computer, part, was
+    ):
+        """A survey never writes Faulty."""
+        tag = card(part, condition=was)
+        tests = VIDEO_PASSED | {"RESULT": "FAIL", "TEST_VRAM": "FAIL"}
+        made = survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **tests)
+        assert condition(client, tag) == was
+        assert {
+            "field": f"{tag}'s condition",
+            "recorded": was,
+            "found": "its video memory test failed",
+        } in made["differs"]
+
+    def test_a_survey_filed_late_marks_nothing_a_newer_one_failed(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        late = survey(client, taken="2026-11-01T09:30:00", **VIDEO_PASSED)
+        failed = VIDEO_PASSED | {"RESULT": "FAIL", "TEST_VRAM": "FAIL"}
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-02T09:30:00", **failed)
+        file_it(client, late, machine)
+        assert finding(read(client, late["id"]), "VIDEO")["part"] == tag
+        assert condition(client, tag) == ""
+
+    def test_one_filed_late_still_marks_what_no_newer_one_decided(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        late = survey(client, taken="2026-11-01T09:30:00", **VIDEO_PASSED)
+        skipped = VIDEO_PASSED | {"TEST_VRAM": "SKIP"}
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-02T09:30:00", **skipped)
+        file_it(client, late, machine)
+        assert condition(client, tag) == "Working"
+
+    def test_giving_the_card_on_the_surveys_page_marks_it(self, client, computer, part):
+        tag = card(part)
+        made = survey(client, TAG=computer()["asset_id"], **VIDEO_PASSED)
+        assert answer(client, made, "VIDEO", "link", tag=tag).status_code == 303
+        assert condition(client, tag) == "Working"
+        assert f"{tag}'s condition" in read(client, made["id"])["filled"]
+
+    def test_so_does_making_a_new_part_of_it(self, client, computer):
+        made = survey(client, TAG=computer()["asset_id"], **VIDEO_PASSED)
+        assert answer(client, made, "VIDEO", "new").status_code == 303
+        tag = finding(read(client, made["id"]), "VIDEO")["part"]
+        assert condition(client, tag) == "Working"
+
+    def test_a_part_made_at_the_machine_is_marked(self, client, computer):
+        made = survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER="NEW", **VIDEO_PASSED)
+        tag = finding(made, "VIDEO")["part"]
+        assert condition(client, tag) == "Working"
+
+    def test_deleting_the_survey_leaves_it(self, client, computer, part):
+        tag = card(part)
+        made = survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **VIDEO_PASSED)
+        r = client.post(f"/surveys/{made['id']}/delete", follow_redirects=False)
+        assert r.status_code == 303
+        assert condition(client, tag) == "Working"
+
+    def test_the_parts_history_says_so_dated_with_the_survey(self, client, computer, part):
+        machine = computer()["asset_id"]
+        video, nic = card(part), card(part, "network")
+        survey(
+            client,
+            TAG=machine,
+            VIDEO_ANSWER=video,
+            NIC_ANSWER=nic,
+            taken="2026-11-01T09:30:00",
+            **VIDEO_PASSED | NIC,
+        )
+        said = {
+            tag: [(e["message"], e["created_at"][:10]) for e in lines(client, tag, "survey")]
+            for tag in (video, nic)
+        }
+        assert said == {
+            video: [
+                (
+                    f"Marked Working in a survey of {machine}: its video memory test passed.",
+                    "2026-11-01",
+                )
+            ],
+            nic: [
+                (
+                    f"Marked Working in a survey of {machine}: the survey came through it.",
+                    "2026-11-01",
+                )
+            ],
+        }
+
+    def test_the_machines_line_names_the_parts_it_marked(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, **VIDEO_PASSED)
+        (line,) = lines(client, machine, "survey")
+        assert (
+            line["message"]
+            == f"Surveyed: every test passed. Marked Working. Marked {tag} Working too."
+        )
+
+    def test_without_too_where_the_machine_was_not_marked(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        failed = {"RESULT": "FAIL", "TEST_FDC": "FAIL"}
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, **VIDEO_PASSED | failed)
+        (line,) = lines(client, machine, "survey")
+        assert line["message"].endswith(f"(floppy). Marked {tag} Working.")
+
+    def test_the_receipt_at_the_machine_says_so(self, client, computer, part):
+        tag = card(part)
+        r = send(client, report(TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **VIDEO_PASSED))
+        assert r.status_code == 200, r.text
+        assert f"Marked {tag} Working." in r.json()["receipt"].split("\r\n")
+
+
 # --- ROMs ------------------------------------------------------------------------------
 
 

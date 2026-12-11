@@ -1543,3 +1543,144 @@ def test_0055_can_be_downgraded_and_upgraded_again(scratch_db_url):
     with engine.begin() as conn:
         assert _said(conn, ids) == [("RH-BRD2", "PASS")]
     engine.dispose()
+
+
+# --- 0056: a part its own test shows working is marked Working --------------------------
+
+# The revision 0056 builds on.
+BEFORE_PARTS_WORKING = "0055_verified_128k_untested"
+# A serial and a parallel port, as a survey keeps its report's keys, both tests passed.
+PORTS_PASSED = {"COM1": "03F8 16550A", "LPT1": "0378", "TEST_COM": "PASS", "TEST_LPT": "PASS"}
+
+
+def _found(kind, part, answer="part"):
+    return {"thing": kind.upper(), "kind": kind, "answer": answer, "part": part}
+
+
+def _parts_surveyed(scratch_db_url, parts, surveys):
+    """A register at 0055 with a machine, RH-MACH, these parts in it, as (tag, type,
+    condition, ports), and these surveys of it, as (when it was taken, keys,
+    findings)."""
+    up = _alembic(scratch_db_url, "upgrade", BEFORE_PARTS_WORKING)
+    assert up.returncode == 0, up.stderr
+    engine = create_engine(scratch_db_url, future=True)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO register (asset_id, what, inside_id) VALUES ('RH-MACH', 'computer', NULL)"
+            )
+        )
+        conn.execute(text("INSERT INTO computers (asset_id) VALUES ('RH-MACH')"))
+        for tag, ptype, said, ports in parts:
+            conn.execute(
+                text(
+                    "INSERT INTO register (asset_id, what, inside_id) VALUES (:t, 'part', 'RH-MACH')"
+                ),
+                {"t": tag},
+            )
+            conn.execute(
+                text("INSERT INTO parts (asset_id, type, `condition`) VALUES (:t, :p, :c)"),
+                {"t": tag, "p": ptype, "c": said},
+            )
+            for port in ports:
+                conn.execute(
+                    text("INSERT INTO part_port (part_id, port, count) VALUES (:t, :p, 1)"),
+                    {"t": tag, "p": port},
+                )
+        for taken, keys, findings in surveys:
+            conn.execute(
+                text(
+                    "INSERT INTO surveys (agent, taken, report, `keys`, machine, findings, "
+                    "filled, differs, missing, roms) VALUES ('bench', :w, '', :k, 'RH-MACH', :f, "
+                    "'[]', '[]', '[]', '[]')"
+                ),
+                {"w": taken, "k": json.dumps(keys), "f": json.dumps(findings)},
+            )
+    return engine
+
+
+def test_0056_marks_each_part_its_own_test_showed_working(scratch_db_url):
+    """From the surveys already taken, by ADR-0061's rule: the video card by its video
+    memory, the network card the survey came through, the card with the ports by the
+    tests of the ports it has, from blank or Untested, as the newest survey to decide
+    said."""
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [
+            ("RH-VID1", "video", "", []),
+            ("RH-VID2", "video", "Untested", []),
+            ("RH-NIC1", "network", "", []),
+            ("RH-IO01", "io", "", ["Serial", "Parallel"]),
+            ("RH-IO02", "io", "", ["Floppy", "Serial", "Parallel"]),
+            ("RH-SND1", "sound", "", []),
+            ("RH-VID3", "video", "", []),
+        ],
+        [
+            (
+                "2026-11-01 09:00:00",
+                PORTS_PASSED | {"TEST_VRAM": "PASS", "TEST_FDC": "FAIL"},
+                [
+                    _found("video", "RH-VID1"),
+                    _found("nic", "RH-NIC1"),
+                    _found("ports", "RH-IO01"),
+                    _found("card", "RH-SND1"),
+                ],
+            ),
+            # The second ports card's floppy controller failed.
+            (
+                "2026-11-01 10:00:00",
+                PORTS_PASSED | {"TEST_FDC": "FAIL"},
+                [_found("ports", "RH-IO02")],
+            ),
+            # RH-VID2 passed, then failed; a survey that skipped it after says nothing.
+            ("2026-11-01 11:00:00", {"TEST_VRAM": "PASS"}, [_found("video", "RH-VID2")]),
+            ("2026-11-01 12:00:00", {"TEST_VRAM": "FAIL"}, [_found("video", "RH-VID2")]),
+            ("2026-11-01 13:00:00", {"TEST_VRAM": "SKIP"}, [_found("video", "RH-VID2")]),
+            # Built into the motherboard, it names no part.
+            ("2026-11-01 14:00:00", {"TEST_VRAM": "PASS"}, [_found("video", None, "machine")]),
+        ],
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn) == {
+            "RH-MACH": None,
+            "RH-VID1": "Working",  # its video memory passed
+            "RH-VID2": "Untested",  # its newest deciding survey failed it
+            "RH-NIC1": "Working",  # the survey came through it
+            "RH-IO01": "Working",  # its serial and parallel passed; it has no floppy
+            "RH-IO02": "",  # it has a floppy controller, which failed
+            "RH-SND1": "",  # no test is of a sound card
+            "RH-VID3": "",  # no survey named it
+        }
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "kept", ["Partially working", "Faulty", "For parts/repair", "Restored", "Working", "Mint"]
+)
+def test_0056_leaves_a_condition_somebody_chose(scratch_db_url, kept):
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [("RH-VID1", "video", kept, [])],
+        [("2026-11-01 09:00:00", {"TEST_VRAM": "PASS"}, [_found("video", "RH-VID1")])],
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-VID1"] == kept
+    engine.dispose()
+
+
+def test_0056_can_be_downgraded_and_upgraded_again(scratch_db_url):
+    """Down, the conditions it raised are left: what they were is kept nowhere."""
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [("RH-VID1", "video", "", [])],
+        [("2026-11-01 09:00:00", {"TEST_VRAM": "PASS"}, [_found("video", "RH-VID1")])],
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    down = _alembic(scratch_db_url, "downgrade", BEFORE_PARTS_WORKING)
+    assert down.returncode == 0, f"downgrade from 0056 failed:\n{down.stderr}"
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-VID1"] == "Working"
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    engine.dispose()

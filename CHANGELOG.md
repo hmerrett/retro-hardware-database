@@ -16,6 +16,17 @@ need a hand is written under the release that needs it.
 
 ## Unreleased
 
+**A survey marks the parts its tests showed working.** The video card whose memory
+passed, the network card the survey came through, and the card with the serial and
+parallel ports whose ports passed (and its floppy controller, where its record lists
+one) are marked Working, from blank or Untested. A condition somebody chose is left
+alone: a card recorded Faulty whose test passed, and one recorded Working whose test
+failed, are pointed out on the survey's page instead. The newest survey decides, so
+one filed late marks nothing a newer one failed. The part's history says so (`Marked
+Working in a survey of RH-F792: its video memory test passed.`), and the machine's
+line and the receipt name the parts marked. Surveys already taken are read as the app
+starts, and the parts they show working are marked the same way (ADR-0061).
+
 **A PC with its CD drive working can be verified.** A CD-ROM driver (UDVD2, for an
 IDE CD drive) keeps 128 KiB of the memory above 1 MiB as its buffer, which the
 survey's RAM test cannot reach, so a survey of a PC with a CD drive never verified

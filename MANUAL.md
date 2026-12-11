@@ -798,7 +798,7 @@ Field by field:
 | **TopBench score** | The DOS benchmark's score for *this* machine. Only shown while the machine is not a catalogue model — there is no TopBench for a Spectrum. A [survey](#part-of-the-machine) that ran TopBench writes its score here, over any score already recorded. See [about TopBench](#about-topbench). |
 | **Memory** | Three inputs; see [section 7](#7-memory). |
 | **Drives** | A table of rows; see [section 8](#8-drives). |
-| **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working**, because a test that was run is not a guess, and so does one that [verifies a motherboard](#verified-from-the-boards-tests), on the board, over anything but **Restored**. |
+| **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working**, because a test that was run is not a guess, and so does one that [verifies a motherboard](#verified-from-the-boards-tests), on the board, over anything but **Restored**. One whose [own test of a card passed](#a-part-its-own-test-shows-working) (the video card, the network card, the card with the ports) writes **Working** on the card, over blank or **Untested**. |
 | **Source** | Where or how you got it. |
 | **Acquired date** | |
 | **Location** | The location the machine is kept in — a shelf, a box, a room. Chosen from your locations, or a new one named here. See [where it is kept](#where-it-is-kept). |
@@ -4929,10 +4929,13 @@ Otherwise the condition is left alone:
   parts/repair**, **Restored**) is never changed. A machine recorded as
   **Faulty** that passes every test is pointed out on the survey's page instead.
 
-Only the machine's condition changes. The parts in it keep theirs, because the
-tests are of the machine and do not say which card each result belongs to. The
-one exception is the motherboard, which has tests of its own: a survey that
-verifies it marks it **Working** ([below](#verified-from-the-boards-tests)).
+Only the machine's condition changes, and the parts in it keep theirs, except
+where a test is of one part and the survey knows which part that is. The
+motherboard has tests of its own, and a survey that verifies it marks it
+**Working** ([below](#verified-from-the-boards-tests)). So do the video card, the
+network card and the card with the ports ([a part its own test shows
+working](#a-part-its-own-test-shows-working)). Every other part keeps its
+condition, because no test says anything about it alone.
 
 ### Verified, from the board's tests
 
@@ -5025,6 +5028,57 @@ verified, is **Working** without anybody saying so twice. **Restored** says more
 
 Boards already verified when this arrived were marked the same way as the register
 was upgraded, without a line in their histories.
+
+### A part its own test shows working
+
+Some of a survey's tests are of one card, and the survey knows which card that is:
+the one given for it at the machine, or on the survey's page. Where that card's own
+test passes, the card is marked **Working**, from blank or **Untested**, as the machine
+is when every test passes ([working, from the tests](#working-from-the-tests)).
+
+| The part | What shows it working |
+|---|---|
+| The video card | the video memory test |
+| The network card | the survey itself, which reached the register through it |
+| The card with the serial and parallel ports | the serial test where the survey found a serial port, the parallel test where it found a parallel port, and the floppy test where the card's **Ports** lists a floppy controller |
+
+- **Only a part of its own.** Video, a network card or ports built into the
+  motherboard are the board's, and the board goes by its own tests
+  ([verified](#verified-from-the-boards-tests)). Nothing left out is marked.
+- **Every test of it must pass.** One that failed fails the card. One that was
+  skipped or not run says nothing either way, and so does a floppy test with no
+  floppy drive to test, since the card's controller was not tried. A card given for
+  two things (a Hercules card given for the video and for its parallel port) needs
+  both to pass.
+- **The network card** needs no test. The report reached the register through it,
+  so it sent and received. A bench card is marked as a fitted card is.
+- **From blank or Untested only.** A condition somebody chose (**Partially
+  working**, **Faulty**, **For parts/repair**, **Restored**) is left alone. A card
+  recorded as **Faulty** whose test passed is pointed out on the survey's page
+  instead, as a machine is. A card's test shows less than the board's eleven do
+  (the video memory test does not see the screen, and the serial test without a
+  loopback plug does not see past the chip), so a card is not raised over
+  somebody's word as a verified board is.
+- **The newest survey decides**, by when it was taken. A survey filed late, older
+  than one that failed the card, marks nothing.
+- **A failure never writes Faulty.** A later survey whose test of the card fails
+  leaves its condition as it is. Where the card is recorded as **Working** or
+  **Restored**, the survey's page points the failure out.
+- **Giving a part on the survey's page** (its tag, **New part** or **Add to
+  bench**) marks it where its test passed, as answering at the machine would have.
+- **Deleting a survey** leaves the condition, as it leaves everything else it
+  filled in.
+- **Every other part** (disks, drives, sound cards, cards known by their ROM or on
+  the PCI bus, a monitor, and anything else given at the machine) has no test of its
+  own in a survey, and is never marked.
+
+The part's history says so, dated with the survey: `Marked Working in a survey of
+RH-F792: its video memory test passed.`, or `Marked Working in a survey of RH-F792:
+the survey came through it.` for a network card. The machine's line names the parts
+it marked (`Marked RH-K7Q2 Working.`), and so does the receipt at the machine.
+
+Parts that the surveys already taken showed working were marked the same way as the
+register was upgraded, without a line in their histories.
 
 ### ROMs
 
@@ -5130,6 +5184,8 @@ when it was taken (by the agent's clock, since a machine's own is often wrong):
 - `Surveyed: every test passed, 48 passes over 12 hours.`
 - `Surveyed: every test passed. Verified.`
 - `Surveyed: 1 of 17 tests failed (floppy). Marked Working. Verified.`
+- `Surveyed: every test passed. Marked Working. Marked RH-K7Q2 Working too.`
+- `Surveyed: 1 of 17 tests failed (floppy). Marked RH-K7Q2 and RH-0QX4 Working.`
 
 **Verified** at the end of a line means the survey verified what it was filed against
 (a board surveyed on its own, or a machine whose board is part of its own record), and
@@ -5142,7 +5198,9 @@ Working.`, or `Marked Working in a survey of RH-F792.` for a board that was veri
 already ([a verified board is Working](#verified-from-the-boards-tests)).
 
 A part the survey filled in has a line of its own in the same way, dated with the
-survey: `Filled in capacity and geometry in a survey of RH-F792.`
+survey: `Filled in capacity and geometry in a survey of RH-F792.` So has a part its
+own test showed working: `Marked Working in a survey of RH-F792: its video memory
+test passed.` ([a part its own test shows working](#a-part-its-own-test-shows-working)).
 
 "Every test passed" means every test that applies to the machine, and the
 counts are of those: a clock test on an XT is no test at all, so it is not
@@ -5181,7 +5239,8 @@ asked for: a new machine or part comes only from **N** or **B** at the machine,
 or from **New computer**, **New motherboard** or **New part** on its page. It never moves the machine it is
 surveying or anything kept directly on a bench, and never takes a part out of another
 machine. It never writes a condition other than **Working**, and changes one
-somebody chose only to mark a board it verifies **Working**. It never publishes or
+somebody chose only to mark a board it verifies **Working**. A part its own test
+shows working is marked only from blank or **Untested**. It never publishes or
 deletes anything.
 
 ### What a report says
@@ -5198,7 +5257,7 @@ does not know is ignored, so a program is free to say more than this.
 | `TOOL`, `VERSION` | the program, and which version of it |
 | `DATE`, `TIME` | the machine's own clock |
 | `RESULT` | `PASS`, `FAIL` or `ABORTED` |
-| `TEST_<name>`, `DETAIL_<name>` | each test's result (`PASS`, `FAIL`, `SKIP`, `NA` for one that does not apply, or `NOTRUN`), and what it found. A board is [verified](#verified-from-the-boards-tests) by `TICK`, `CPU`, `FPU`, `ROM`, `PIT`, `DMA`, `PIC`, `NMI`, `RTC`, `RAM` and `RAMSYS`, `DETAIL_RAM` says how much of the memory above 1 MiB the RAM test reached, as `15156K XMS`, and `DETAIL_RTC` whether a clock that failed had lost what its battery keeps (`battery flat`, `clock halted`, `oscillator off`, or the CMOS's power or checksum lost) |
+| `TEST_<name>`, `DETAIL_<name>` | each test's result (`PASS`, `FAIL`, `SKIP`, `NA` for one that does not apply, or `NOTRUN`), and what it found. A board is [verified](#verified-from-the-boards-tests) by `TICK`, `CPU`, `FPU`, `ROM`, `PIT`, `DMA`, `PIC`, `NMI`, `RTC`, `RAM` and `RAMSYS`, the video card is [shown working](#a-part-its-own-test-shows-working) by `VRAM` and the card with the ports by `COM`, `LPT` and `FDC`, `DETAIL_RAM` says how much of the memory above 1 MiB the RAM test reached, as `15156K XMS`, and `DETAIL_RTC` whether a clock that failed had lost what its battery keeps (`battery flat`, `clock halted`, `oscillator off`, or the CMOS's power or checksum lost) |
 | `MODE`, `PASSES`, `ELAPSED` | `ONCE` or `SOAK`, and for a soak how many passes in how long |
 | `CPU`, `CPUVENDOR`, `CPUSIG`, `CPUKHZ`, `FPU` | the processor, its maker where it says, its CPUID signature (family, model and stepping, as four hex digits), its measured speed, and the maths coprocessor |
 | `TOPBENCH` | the score TopBench gave the machine, a whole number, where the program ran TopBench |
