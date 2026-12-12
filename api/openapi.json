@@ -113,6 +113,7 @@
         "properties": {
           "report": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "Report",
             "type": "string"
           },
@@ -120,6 +121,7 @@
             "default": [],
             "items": {
               "contentMediaType": "application/octet-stream",
+              "format": "binary",
               "type": "string"
             },
             "title": "Roms",
