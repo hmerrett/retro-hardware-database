@@ -1442,3 +1442,305 @@ def test_0054_can_be_downgraded_and_upgraded_again(scratch_db_url):
         assert ports == [("Serial", 2), ("Parallel", 1)]
         assert lines == [("UART", "2× 16550A"), ("Parallel mode", "ECP")]
     engine.dispose()
+
+
+# --- 0055: 128K of the memory above 1 MiB may go untested -------------------------------
+
+# The revision 0055 builds on.
+BEFORE_128K_UNTESTED = "0054_ports_in_the_forms_words"
+
+# A Pentium with 64 MiB whose RAM test reached all of it but the 128 KiB a CD-ROM driver
+# held, as HenryBox's did; every board test passed.
+CD_DRIVER_HELD = BOARD_PASSED | {
+    "CPU": "PENTIUM",
+    "EXTKB": "64512",
+    "DETAIL_RAM": "456K, 64320K XMS, HMA: March-U, bus ok",
+}
+
+
+def test_0055_judges_every_survey_already_taken_again(scratch_db_url):
+    """With 128 KiB of the memory above 1 MiB allowed untested (ADR-0060), HenryBox's
+    board is verified from the day it runs. A survey 129 KiB short, or run without
+    HIMEM.SYS, still decides nothing, and a failed test still fails the board."""
+    engine, ids = _surveys_taken(
+        scratch_db_url,
+        [
+            ("RH-BRD2", CD_DRIVER_HELD, [_board_finding("part", "RH-BRD2")]),
+            (
+                "RH-BRD2",
+                CD_DRIVER_HELD | {"DETAIL_RAM": "456K, 64319K XMS, HMA: March-U, bus ok"},
+                [_board_finding("part", "RH-BRD2")],
+            ),
+            (
+                "RH-BRD2",
+                CD_DRIVER_HELD | {"DETAIL_RAM": "488K ok; no XMS: 64512K above 1M untested"},
+                [_board_finding("part", "RH-BRD2")],
+            ),
+            ("RH-BRD2", CD_DRIVER_HELD | {"TEST_RAM": "FAIL"}, [_board_finding("part", "RH-BRD2")]),
+        ],
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _said(conn, ids) == [
+            ("RH-BRD2", "PASS"),  # 128 KiB held by the CD-ROM driver
+            ("RH-BRD2", ""),  # 129 KiB untested
+            ("RH-BRD2", ""),  # nothing above 1 MiB tested
+            ("RH-BRD2", "FAIL"),  # its memory failed
+        ]
+    engine.dispose()
+
+
+def test_0055_marks_a_board_it_verifies_working_and_no_other(scratch_db_url):
+    """As 0053 did on its day (ADR-0057), from below Working. A board verified before
+    it, which somebody has since marked Faulty, keeps it: no survey of it is new."""
+    engine, _ = _surveys_taken(
+        scratch_db_url,
+        [
+            ("RH-MACH", BOARD_PASSED, [_board_finding("part", "RH-BRD1")]),
+            ("RH-BRD2", CD_DRIVER_HELD, [_board_finding("part", "RH-BRD2")]),
+        ],
+    )
+    up = _alembic(scratch_db_url, "upgrade", BEFORE_128K_UNTESTED)
+    assert up.returncode == 0, up.stderr
+    _mark(engine, RH_BRD1="Faulty", RH_BRD2="Untested", RH_MACH="Untested")
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn) == {
+            "RH-BRD1": "Faulty",  # verified before 0055, and marked Faulty since
+            "RH-BRD2": "Working",  # verified by 0055
+            "RH-MACH": "Untested",  # a computer with a board of its own, not marked
+        }
+    engine.dispose()
+
+
+@pytest.mark.parametrize("kept", ["Restored", "Working", "Mint"])
+def test_0055_leaves_restored_working_and_a_word_outside_the_list(scratch_db_url, kept):
+    engine, _ = _surveys_taken(
+        scratch_db_url, [("RH-BRD2", CD_DRIVER_HELD, [_board_finding("part", "RH-BRD2")])]
+    )
+    up = _alembic(scratch_db_url, "upgrade", BEFORE_128K_UNTESTED)
+    assert up.returncode == 0, up.stderr
+    _mark(engine, RH_BRD2=kept)
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-BRD2"] == kept
+    engine.dispose()
+
+
+def test_0055_can_be_downgraded_and_upgraded_again(scratch_db_url):
+    """Down, all of the memory but the HMA is wanted again, as 0052 wanted it, and the
+    conditions it raised are left: what they were is kept nowhere."""
+    engine, ids = _surveys_taken(
+        scratch_db_url, [("RH-BRD2", CD_DRIVER_HELD, [_board_finding("part", "RH-BRD2")])]
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    down = _alembic(scratch_db_url, "downgrade", BEFORE_128K_UNTESTED)
+    assert down.returncode == 0, f"downgrade from 0055 failed:\n{down.stderr}"
+    with engine.begin() as conn:
+        assert _said(conn, ids) == [("RH-BRD2", "")]
+        assert _conditions(conn)["RH-BRD2"] == "Working"
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _said(conn, ids) == [("RH-BRD2", "PASS")]
+    engine.dispose()
+
+
+# --- 0056: a part its own test shows working is marked Working --------------------------
+
+# The revision 0056 builds on.
+BEFORE_PARTS_WORKING = "0055_verified_128k_untested"
+# A serial and a parallel port, as a survey keeps its report's keys, both tests passed.
+PORTS_PASSED = {"COM1": "03F8 16550A", "LPT1": "0378", "TEST_COM": "PASS", "TEST_LPT": "PASS"}
+
+
+# The floppy test's detail where it read every track of the disk in A:.
+DISK_READ = {"TEST_FDC": "PASS", "DETAIL_FDC": "80 cyl x 2 sides, write ok, 300.1 rpm"}
+# Both memory tests passed on an 8088, which has no memory above 1 MiB.
+MEMORY_PASSED = {"CPU": "8088", "TEST_RAM": "PASS", "TEST_RAMSYS": "PASS"}
+
+
+def _found(kind, part, answer="part", thing=None):
+    return {"thing": thing or kind.upper(), "kind": kind, "answer": answer, "part": part}
+
+
+def _parts_surveyed(scratch_db_url, parts, surveys):
+    """A register at 0055 with a machine, RH-MACH, these parts in it, as (tag, type,
+    condition, ports), and these surveys of it, as (when it was taken, keys,
+    findings)."""
+    up = _alembic(scratch_db_url, "upgrade", BEFORE_PARTS_WORKING)
+    assert up.returncode == 0, up.stderr
+    engine = create_engine(scratch_db_url, future=True)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO register (asset_id, what, inside_id) VALUES ('RH-MACH', 'computer', NULL)"
+            )
+        )
+        conn.execute(text("INSERT INTO computers (asset_id) VALUES ('RH-MACH')"))
+        for tag, ptype, said, ports in parts:
+            conn.execute(
+                text(
+                    "INSERT INTO register (asset_id, what, inside_id) VALUES (:t, 'part', 'RH-MACH')"
+                ),
+                {"t": tag},
+            )
+            conn.execute(
+                text("INSERT INTO parts (asset_id, type, `condition`) VALUES (:t, :p, :c)"),
+                {"t": tag, "p": ptype, "c": said},
+            )
+            for port in ports:
+                conn.execute(
+                    text("INSERT INTO part_port (part_id, port, count) VALUES (:t, :p, 1)"),
+                    {"t": tag, "p": port},
+                )
+        for taken, keys, findings in surveys:
+            conn.execute(
+                text(
+                    "INSERT INTO surveys (agent, taken, report, `keys`, machine, findings, "
+                    "filled, differs, missing, roms) VALUES ('bench', :w, '', :k, 'RH-MACH', :f, "
+                    "'[]', '[]', '[]', '[]')"
+                ),
+                {"w": taken, "k": json.dumps(keys), "f": json.dumps(findings)},
+            )
+    return engine
+
+
+def test_0056_marks_each_part_its_own_test_showed_working(scratch_db_url):
+    """From the surveys already taken, by ADR-0061's rule: the video card by its video
+    memory, the network card the survey came through, the card with the ports by the
+    tests of the ports it has, floppy drive A: where the floppy test read its disk, and a
+    memory card given under Anything else by both memory tests, as the newest survey to
+    decide said."""
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [
+            ("RH-VID1", "video", "", []),
+            ("RH-VID2", "video", "Untested", []),
+            ("RH-NIC1", "network", "", []),
+            ("RH-IO01", "io", "", ["Serial", "Parallel"]),
+            ("RH-IO02", "io", "", ["Floppy", "Serial", "Parallel"]),
+            ("RH-SND1", "sound", "", []),
+            ("RH-VID3", "video", "", []),
+            ("RH-FDD1", "storage", "", []),
+            ("RH-FDD2", "storage", "", []),
+            ("RH-RAM1", "ram", "Untested", []),
+            ("RH-RAM2", "ram", "", []),
+            ("RH-RAM3", "ram", "", []),
+        ],
+        [
+            (
+                "2026-11-01 09:00:00",
+                PORTS_PASSED | {"TEST_VRAM": "PASS", "TEST_FDC": "FAIL"},
+                [
+                    _found("video", "RH-VID1"),
+                    _found("nic", "RH-NIC1"),
+                    _found("ports", "RH-IO01"),
+                    _found("card", "RH-SND1"),
+                ],
+            ),
+            # The second ports card's floppy controller failed.
+            (
+                "2026-11-01 10:00:00",
+                PORTS_PASSED | {"TEST_FDC": "FAIL"},
+                [_found("ports", "RH-IO02")],
+            ),
+            # RH-VID2 passed, then failed; a survey that skipped it after says nothing.
+            ("2026-11-01 11:00:00", {"TEST_VRAM": "PASS"}, [_found("video", "RH-VID2")]),
+            ("2026-11-01 12:00:00", {"TEST_VRAM": "FAIL"}, [_found("video", "RH-VID2")]),
+            ("2026-11-01 13:00:00", {"TEST_VRAM": "SKIP"}, [_found("video", "RH-VID2")]),
+            # Built into the motherboard, it names no part.
+            ("2026-11-01 14:00:00", {"TEST_VRAM": "PASS"}, [_found("video", None, "machine")]),
+            # Drive A: read its disk; then it failed on the controller, which says nothing
+            # of it. The other drive passed only with no disk in it.
+            ("2026-11-01 15:00:00", DISK_READ, [_found("drive", "RH-FDD1", thing="FLOPPY1")]),
+            (
+                "2026-11-01 16:00:00",
+                {"TEST_FDC": "FAIL", "DETAIL_FDC": "no IRQ6 after controller reset"},
+                [_found("drive", "RH-FDD1", thing="FLOPPY1")],
+            ),
+            (
+                "2026-11-01 17:00:00",
+                {"TEST_FDC": "PASS", "DETAIL_FDC": "IRQ6 ok; no disk in A: to read"},
+                [_found("drive", "RH-FDD2", thing="FLOPPY1")],
+            ),
+            # A memory card under Anything else whose memory all passed; one whose memory
+            # above 1 MiB went untested; and one given for the expanded memory too.
+            (
+                "2026-11-01 18:00:00",
+                MEMORY_PASSED | {"EMS_KB": "2048"},
+                [
+                    _found("extra", "RH-RAM1", thing="EXTRA1"),
+                    _found("extra", "RH-RAM3", thing="EXTRA2"),
+                    _found("card", "RH-RAM3", thing="EMS"),
+                ],
+            ),
+            (
+                "2026-11-01 19:00:00",
+                MEMORY_PASSED
+                | {
+                    "CPU": "80386",
+                    "EXTKB": "3072",
+                    "DETAIL_RAM": "516K ok; no XMS: 3072K above 1M untested",
+                },
+                [_found("extra", "RH-RAM2", thing="EXTRA1")],
+            ),
+        ],
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn) == {
+            "RH-MACH": None,
+            "RH-VID1": "Working",  # its video memory passed
+            "RH-VID2": "Untested",  # its newest deciding survey failed it
+            "RH-NIC1": "Working",  # the survey came through it
+            "RH-IO01": "Working",  # its serial and parallel passed; it has no floppy
+            "RH-IO02": "",  # it has a floppy controller, which failed
+            "RH-SND1": "",  # no test is of a sound card
+            "RH-VID3": "",  # no survey named it
+            "RH-FDD1": "Working",  # the floppy test read its disk
+            "RH-FDD2": "",  # there was no disk in it to read
+            "RH-RAM1": "Working",  # all the memory passed
+            "RH-RAM2": "",  # 3 MiB above 1 MiB went untested
+            "RH-RAM3": "",  # no test reaches expanded memory
+        }
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("was", "now"),
+    [
+        # Below Working, a condition somebody chose too, as a verified board's (ADR-0057).
+        ("Partially working", "Working"),
+        ("Faulty", "Working"),
+        ("For parts/repair", "Working"),
+        ("Restored", "Restored"),
+        ("Working", "Working"),
+        ("Mint", "Mint"),
+    ],
+)
+def test_0056_raises_what_is_below_working_and_leaves_the_rest(scratch_db_url, was, now):
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [("RH-VID1", "video", was, [])],
+        [("2026-11-01 09:00:00", {"TEST_VRAM": "PASS"}, [_found("video", "RH-VID1")])],
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-VID1"] == now
+    engine.dispose()
+
+
+def test_0056_can_be_downgraded_and_upgraded_again(scratch_db_url):
+    """Down, the conditions it raised are left: what they were is kept nowhere."""
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [("RH-VID1", "video", "", [])],
+        [("2026-11-01 09:00:00", {"TEST_VRAM": "PASS"}, [_found("video", "RH-VID1")])],
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    down = _alembic(scratch_db_url, "downgrade", BEFORE_PARTS_WORKING)
+    assert down.returncode == 0, f"downgrade from 0056 failed:\n{down.stderr}"
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-VID1"] == "Working"
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    engine.dispose()

@@ -798,7 +798,7 @@ Field by field:
 | **TopBench score** | The DOS benchmark's score for *this* machine. Only shown while the machine is not a catalogue model — there is no TopBench for a Spectrum. A [survey](#part-of-the-machine) that ran TopBench writes its score here, over any score already recorded. See [about TopBench](#about-topbench). |
 | **Memory** | Three inputs; see [section 7](#7-memory). |
 | **Drives** | A table of rows; see [section 8](#8-drives). |
-| **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working**, because a test that was run is not a guess, and so does one that [verifies a motherboard](#verified-from-the-boards-tests), on the board, over anything but **Restored**. |
+| **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working**, because a test that was run is not a guess, and so does one that [verifies a motherboard](#verified-from-the-boards-tests), on the board, over anything but **Restored**. One whose [own test of a part passed](#a-part-its-own-test-shows-working) (the video card, the network card, the card with the ports, a floppy drive, a memory card) writes **Working** on that part, over anything but **Restored**, as on a verified board. |
 | **Source** | Where or how you got it. |
 | **Acquired date** | |
 | **Location** | The location the machine is kept in — a shelf, a box, a room. Chosen from your locations, or a new one named here. See [where it is kept](#where-it-is-kept). |
@@ -4929,10 +4929,13 @@ Otherwise the condition is left alone:
   parts/repair**, **Restored**) is never changed. A machine recorded as
   **Faulty** that passes every test is pointed out on the survey's page instead.
 
-Only the machine's condition changes. The parts in it keep theirs, because the
-tests are of the machine and do not say which card each result belongs to. The
-one exception is the motherboard, which has tests of its own: a survey that
-verifies it marks it **Working** ([below](#verified-from-the-boards-tests)).
+Only the machine's condition changes, and the parts in it keep theirs, except
+where a test is of one part and the survey knows which part that is. The
+motherboard has tests of its own, and a survey that verifies it marks it
+**Working** ([below](#verified-from-the-boards-tests)). So do the video card, the
+network card, the card with the ports, a floppy drive and a memory card ([a part its
+own test shows working](#a-part-its-own-test-shows-working)). Every other part keeps
+its condition, because no test says anything about it alone.
 
 ### Verified, from the board's tests
 
@@ -4959,11 +4962,19 @@ wrong, or whose interrupt does not arrive, still fails the board. The survey's p
 says **Passed (the clock's battery does not count)** when that is what happened.
 
 **All of the memory.** Where the BIOS counts memory above 1 MiB, the survey must have
-tested all of it. The survey program reaches it through HIMEM.SYS, so a survey run
-without HIMEM.SYS, or with a RAM disk or a disk cache holding some of it, cannot
-verify a board with memory above 1 MiB. The 64 KiB of the HMA may be DOS's. Reaching
+tested all of it but 128 KiB. The survey program reaches it through HIMEM.SYS, and
+cannot test what another program is holding. A CD-ROM driver (UDVD2, for an IDE CD
+drive) keeps 128 KiB of it as a buffer, so a PC with its CD drive working can still be
+verified. More than that cannot go untested: a survey run without HIMEM.SYS, or with
+a RAM disk or a disk cache holding some of the memory, cannot verify a board with
+memory above 1 MiB. The 64 KiB of the HMA may be DOS's, and is not counted. Reaching
 that memory also proves the keyboard controller's other job, the A20 gate, since
 HIMEM.SYS does not load without it.
+
+The survey's page says how much was not tested. A board verified with a CD-ROM
+driver's buffer left out says **Passed (128K of the memory above 1 MiB was not
+tested)**. A 386 with 4 MiB surveyed without HIMEM.SYS says **3008K of the memory
+above 1 MiB was not tested**, and is not verified.
 
 **What carries it** is the motherboard the survey is filed against: the board fitted
 in the machine, or a board surveyed on its own (its tag typed at the machine, or
@@ -4976,11 +4987,11 @@ is in it and verified.
 
 **The newest survey decides.** A later survey whose board tests fail takes
 **Verified** away, and the next one that passes gives it back, with its own date. A
-survey that did not run every board test, or did not reach all of the memory, changes
-nothing either way. Surveys are put in order by when they were taken, so one filed
-late does not outvote a newer one. **Verified** is read from the surveys themselves,
-so deleting a survey takes away what it said, and changing a survey's answer for its
-motherboard moves what it said to the board given.
+survey that did not run every board test, or left more than 128 KiB of the memory
+untested, changes nothing either way. Surveys are put in order by when they were
+taken, so one filed late does not outvote a newer one. **Verified** is read from the
+surveys themselves, so deleting a survey takes away what it said, and changing a
+survey's answer for its motherboard moves what it said to the board given.
 
 A verified board has a blue check beside its name: by the title of its page, in the
 gallery (on its card and in the table), on **Every item**, in a machine's list of
@@ -5017,6 +5028,75 @@ verified, is **Working** without anybody saying so twice. **Restored** says more
 
 Boards already verified when this arrived were marked the same way as the register
 was upgraded, without a line in their histories.
+
+### A part its own test shows working
+
+Some of a survey's tests are of one part, and the survey knows which part that is:
+the one given for it at the machine, or on the survey's page. Where that part's own
+test passes, it is marked **Working** over any condition below that, as a [verified
+board](#verified-from-the-boards-tests) is.
+
+| The part | What shows it working |
+|---|---|
+| The video card | the video memory test |
+| The network card | the survey itself, which reached the register through it |
+| The card with the serial and parallel ports | the serial test where the survey found a serial port, the parallel test where it found a parallel port, and the floppy test where the card's **Ports** lists a floppy controller |
+| Floppy drive A: | the floppy test, where it read every track of the disk in A: (`80 cyl x 2 sides, write ok, 300.1 rpm`) |
+| Floppy drive B: | the floppy test run with `/WRITEB`, where it wrote every track of the scratch disk in B: (`, B: ok`) |
+| A memory card given under **Anything else** | both memory tests, with all the memory the PC counts tested |
+
+- **Only a part of its own.** Video, a network card or ports built into the
+  motherboard are the board's, and the board goes by its own tests
+  ([verified](#verified-from-the-boards-tests)). Nothing left out is marked.
+- **Every test of it must pass.** One that failed fails the part. One that was
+  skipped or not run says nothing either way, and so does a floppy test with no
+  floppy drive to test, since the card's controller was not tried. A card given for
+  two things (a Hercules card given for the video and for its parallel port) needs
+  both to pass.
+- **The network card** needs no test. The report reached the register through it,
+  so it sent and received. A bench card is marked as a fitted card is.
+- **A floppy drive** counts only where the test reached it. With no disk in A:, the
+  floppy test passes on the controller alone (`IRQ6 ok; no disk in A: to read`),
+  which says nothing of the drive. A failure on A: (its boot sector, a track, its
+  speed or the write) is the drive's. A controller that did not answer (`no IRQ6
+  after controller reset`) says nothing of either drive. B: is tested only with
+  `/WRITEB`, which writes over the disk in it.
+- **A memory card** is shown working by the memory tests, which test all the memory
+  the PC counts, the card's among it wherever it sits. Both must pass, and no more
+  than 128K of the memory above 1 MiB may go untested, as for a verified board: a
+  286 or later surveyed without HIMEM.SYS has had none of it tested. A memory test
+  that fails fails the card, since the survey cannot say whose memory failed. A card
+  given for the expanded memory the survey found is not marked, since no test
+  reaches expanded memory. Memory the PC does not count (a card whose switches it is
+  set below) is not tested at all, and the survey cannot tell: giving the card at the
+  machine is taken to say it is in use.
+- **Over any condition below Working**, as a verified board is: blank,
+  **Untested**, **Partially working**, **Faulty** and **For parts/repair**.
+  **Restored** says more than Working and is left, as is any word the register does
+  not know. Every survey that passes the part raises it again, so a **Faulty**
+  written by hand stands until the next survey that passes it. The part's history
+  says what the condition was.
+- **The newest survey decides**, by when it was taken. A survey filed late, older
+  than one that failed the part, marks nothing.
+- **A failure never writes Faulty.** A later survey whose test of the part fails
+  leaves its condition as it is. Where the part is recorded as **Working** or
+  **Restored**, the survey's page points the failure out.
+- **Giving a part on the survey's page** (its tag, **New part** or **Add to
+  bench**) marks it where its test passed, as answering at the machine would have.
+- **Deleting a survey** leaves the condition, as it leaves everything else it
+  filled in.
+- **Every other part** (hard disks, CD drives, sound cards, cards known by their ROM
+  or on the PCI bus, a monitor, and anything but memory given at the machine) has no
+  test of its own in a survey, and is never marked.
+
+The part's history says so, dated with the survey: `Marked Working in a survey of
+RH-F792: its video memory test passed.`, or `Marked Working in a survey of RH-F792:
+the survey came through it.` for a network card. Where it raised a condition somebody
+chose, the line ends with what that was: `It was Faulty.` The machine's line names the
+parts it marked (`Marked RH-K7Q2 Working.`), and so does the receipt at the machine.
+
+Parts that the surveys already taken showed working were marked the same way as the
+register was upgraded, without a line in their histories.
 
 ### ROMs
 
@@ -5122,6 +5202,8 @@ when it was taken (by the agent's clock, since a machine's own is often wrong):
 - `Surveyed: every test passed, 48 passes over 12 hours.`
 - `Surveyed: every test passed. Verified.`
 - `Surveyed: 1 of 17 tests failed (floppy). Marked Working. Verified.`
+- `Surveyed: every test passed. Marked Working. Marked RH-K7Q2 Working too.`
+- `Surveyed: 1 of 17 tests failed (floppy). Marked RH-K7Q2 and RH-0QX4 Working.`
 
 **Verified** at the end of a line means the survey verified what it was filed against
 (a board surveyed on its own, or a machine whose board is part of its own record), and
@@ -5134,7 +5216,9 @@ Working.`, or `Marked Working in a survey of RH-F792.` for a board that was veri
 already ([a verified board is Working](#verified-from-the-boards-tests)).
 
 A part the survey filled in has a line of its own in the same way, dated with the
-survey: `Filled in capacity and geometry in a survey of RH-F792.`
+survey: `Filled in capacity and geometry in a survey of RH-F792.` So has a part its
+own test showed working: `Marked Working in a survey of RH-F792: its video memory
+test passed.` ([a part its own test shows working](#a-part-its-own-test-shows-working)).
 
 "Every test passed" means every test that applies to the machine, and the
 counts are of those: a clock test on an XT is no test at all, so it is not
@@ -5173,8 +5257,8 @@ asked for: a new machine or part comes only from **N** or **B** at the machine,
 or from **New computer**, **New motherboard** or **New part** on its page. It never moves the machine it is
 surveying or anything kept directly on a bench, and never takes a part out of another
 machine. It never writes a condition other than **Working**, and changes one
-somebody chose only to mark a board it verifies **Working**. It never publishes or
-deletes anything.
+somebody chose only to mark **Working** a board it verifies or a part its own test
+shows working. It never publishes or deletes anything.
 
 ### What a report says
 
@@ -5190,7 +5274,7 @@ does not know is ignored, so a program is free to say more than this.
 | `TOOL`, `VERSION` | the program, and which version of it |
 | `DATE`, `TIME` | the machine's own clock |
 | `RESULT` | `PASS`, `FAIL` or `ABORTED` |
-| `TEST_<name>`, `DETAIL_<name>` | each test's result (`PASS`, `FAIL`, `SKIP`, `NA` for one that does not apply, or `NOTRUN`), and what it found. A board is [verified](#verified-from-the-boards-tests) by `TICK`, `CPU`, `FPU`, `ROM`, `PIT`, `DMA`, `PIC`, `NMI`, `RTC`, `RAM` and `RAMSYS`, `DETAIL_RAM` says how much of the memory above 1 MiB the RAM test reached, as `15156K XMS`, and `DETAIL_RTC` whether a clock that failed had lost what its battery keeps (`battery flat`, `clock halted`, `oscillator off`, or the CMOS's power or checksum lost) |
+| `TEST_<name>`, `DETAIL_<name>` | each test's result (`PASS`, `FAIL`, `SKIP`, `NA` for one that does not apply, or `NOTRUN`), and what it found. A board is [verified](#verified-from-the-boards-tests) by `TICK`, `CPU`, `FPU`, `ROM`, `PIT`, `DMA`, `PIC`, `NMI`, `RTC`, `RAM` and `RAMSYS`, the video card is [shown working](#a-part-its-own-test-shows-working) by `VRAM`, the card with the ports by `COM`, `LPT` and `FDC`, a floppy drive by `FDC` as `DETAIL_FDC` tells it, and a memory card by `RAM` and `RAMSYS`, `DETAIL_RAM` says how much of the memory above 1 MiB the RAM test reached, as `15156K XMS`, and `DETAIL_RTC` whether a clock that failed had lost what its battery keeps (`battery flat`, `clock halted`, `oscillator off`, or the CMOS's power or checksum lost) |
 | `MODE`, `PASSES`, `ELAPSED` | `ONCE` or `SOAK`, and for a soak how many passes in how long |
 | `CPU`, `CPUVENDOR`, `CPUSIG`, `CPUKHZ`, `FPU` | the processor, its maker where it says, its CPUID signature (family, model and stepping, as four hex digits), its measured speed, and the maths coprocessor |
 | `TOPBENCH` | the score TopBench gave the machine, a whole number, where the program ran TopBench |
