@@ -548,9 +548,10 @@ def gui_computer(
             "c": c,
             "parts": [p for p in parts if p is not motherboard],
             "motherboard": motherboard,
-            # A machine whose board is part of its own record is verified itself, one
-            # with a verified motherboard fitted in it shows the board's (ADR-0056), and
-            # the board says so on its card.
+            # A machine whose every test passed, or whose board is part of its own
+            # record, is verified itself (ADR-0062); one with a verified motherboard
+            # fitted in it shows the board's (ADR-0056). Each part a survey has verified
+            # says so on its card.
             "verified": surveys.machine_verification(db, aid),
             "verified_parts": surveys.verified(db, [p.asset_id for p in below]),
             "mounted": tree.mounted_on(r, aid, below),

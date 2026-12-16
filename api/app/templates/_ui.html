@@ -157,11 +157,11 @@
 {%- endif -%}
 {%- endmacro %}
 
-{# A motherboard a survey has verified (ADR-0055), as a row of an item's Details: when
-   the survey that verified it was taken and what ran its tests, which are public, as
-   Condition is, and for whoever may read surveys the survey itself. On a computer it
-   is its motherboard's, and says which board (ADR-0056). Nothing at all where it is
-   not verified: most things never are. #}
+{# Whatever a survey has verified (ADR-0055, ADR-0062), as a row of an item's Details:
+   when the survey that verified it was taken and what ran its tests, which are public,
+   as Condition is, and for whoever may read surveys the survey itself. On a computer
+   showing its motherboard's, it says which board (ADR-0056). Nothing at all where it
+   is not verified: most things never are. #}
 {% macro verified_row(v) -%}
 {%- if v %}<div><dt>Verified</dt><dd>
 {%- if v.board %}Its motherboard, <a href="/parts/{{ v.board }}">{{ v.board }}</a>: {% endif -%}
@@ -169,10 +169,10 @@
 {%- if request.state.sees_private %}, in <a href="/surveys/{{ v.survey }}">survey {{ v.survey }}</a>{% endif %}</dd></div>{% endif -%}
 {%- endmacro %}
 
-{# The blue check beside the name of a verified motherboard, and of a computer whose
-   motherboard is verified (ADR-0056). The drawing says nothing to a screen reader or
-   to a pointer resting on it, so its name and its title do: Verified. A label, so the
-   words do not follow the Button text setting. #}
+{# The blue check beside the name of whatever a survey has verified, and of a computer
+   whose motherboard is verified (ADR-0056, ADR-0062). The drawing says nothing to a
+   screen reader or to a pointer resting on it, so its name and its title do: Verified.
+   A label, so the words do not follow the Button text setting. #}
 {% macro tick(on=true) -%}
 {%- if on %}<span class="tick" role="img" aria-label="Verified" title="Verified"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8"/><polyline points="4.6 8.4 7 10.8 11.4 5.8"/></svg></span>{% endif -%}
 {%- endmacro %}

@@ -1,6 +1,6 @@
 # 0056 — Verified leaves out the clock's battery, and is a blue check
 
-**Status:** Accepted
+**Status:** Accepted — amended by [ADR-0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md)
 **Date:** 2026-11-26
 **Amends:** [ADR-0055](0055-a-motherboard-whose-own-tests-pass-is-verified.md)
 

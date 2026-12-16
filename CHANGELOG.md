@@ -16,6 +16,20 @@ need a hand is written under the release that needs it.
 
 ## Unreleased
 
+**The blue check is on whatever a survey's tests showed working.** Until now only a
+verified motherboard, and the computer it is fitted in, had it. Now a part whose own
+test passed has it too (the video card, the network card the survey came through, the
+card with the ports, a floppy drive and a memory card), and so does a computer whose
+every test passed, whatever its board says. Nothing a survey has not tested is ever
+checked: a hard disk, a sound card or a monitor is found and named, never tested. As a
+board's does, the check goes by the newest survey that decided, so a later failure
+takes it away and leaves the condition as it is, and deleting a survey takes away what
+it said. A part's history says when a survey gives it the check without marking it
+Working (`Verified in a survey of RH-F792: its video memory test passed.`) and when one
+takes it away (`No longer verified: its video memory test failed in a survey of
+RH-F792.`). The surveys already taken are read again as the app starts, without a line
+in any history (ADR-0062).
+
 **A survey marks the parts its tests showed working.** The video card whose memory
 passed, the network card the survey came through, the card with the serial and
 parallel ports whose ports passed (and its floppy controller, where its record lists

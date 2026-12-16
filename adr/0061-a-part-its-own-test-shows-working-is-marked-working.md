@@ -1,6 +1,6 @@
 # 0061 — A part its own test shows working is marked Working
 
-**Status:** Accepted
+**Status:** Accepted — amended by [ADR-0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md)
 **Date:** 2026-12-11
 **Amends:** [ADR-0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md)
 

@@ -190,7 +190,8 @@ future reader (or a returning maintainer) doesn't have to reverse-engineer it.
   [0060](0060-verified-lets-128k-of-the-memory-go-untested.md))
 - [0056](0056-verified-leaves-out-the-clocks-battery-and-is-a-blue-check.md) —
   Verified leaves out the clock's battery, and is a blue check — *Accepted* (amends
-  [0055](0055-a-motherboard-whose-own-tests-pass-is-verified.md))
+  [0055](0055-a-motherboard-whose-own-tests-pass-is-verified.md); amended by
+  [0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md))
 - [0057](0057-a-board-a-survey-verifies-is-marked-working.md) — A board a survey
   verifies is marked Working — *Accepted* (amends
   [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md) and
@@ -208,4 +209,9 @@ future reader (or a returning maintainer) doesn't have to reverse-engineer it.
   [0055](0055-a-motherboard-whose-own-tests-pass-is-verified.md))
 - [0061](0061-a-part-its-own-test-shows-working-is-marked-working.md) — A part its
   own test shows working is marked Working — *Accepted* (amends
-  [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md))
+  [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md); amended by
+  [0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md))
+- [0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md) —
+  Whatever a survey's tests show working has the blue check — *Accepted* (amends
+  [0056](0056-verified-leaves-out-the-clocks-battery-and-is-a-blue-check.md) and
+  [0061](0061-a-part-its-own-test-shows-working-is-marked-working.md))

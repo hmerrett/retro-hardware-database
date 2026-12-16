@@ -1196,6 +1196,27 @@ class Survey(Base):
     )
 
 
+class SurveyVerdict(Base):
+    """What a survey's tests said of one thing, other than by its board tests
+    (ADR-0062): a part whose own tests passed or failed (ADR-0061), or the computer the
+    survey was filed against, where every test passed or one failed. A survey that
+    decided nothing about a thing has no row for it, and no motherboard has one: a
+    board's verdict is `surveys.board_result`.
+
+    The blue check is read from these and from the board's, the newest survey that
+    decided, rather than kept on the thing, as Verified is (ADR-0055). So deleting a
+    survey takes its rows with it, and an answer given on its page writes its rows
+    again, which moves what it said to the part given."""
+
+    __tablename__ = "survey_verdicts"
+    survey_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("surveys.id", ondelete="CASCADE"), primary_key=True
+    )
+    asset_id: Mapped[str] = mapped_column(String(16), primary_key=True, index=True)
+    # PASS or FAIL.
+    result: Mapped[str] = mapped_column(String(8), nullable=False)
+
+
 class SurveySeen(Base):
     """A serial number or an Ethernet address a survey has read, recorded the first
     time and moved on by every survey that reads it again (ADR-0043).

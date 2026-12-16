@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3665 behaviours, from 100 files.*
+*3692 behaviours, from 100 files.*
 
 
 ## A barcode takes the room the words leave
@@ -166,7 +166,7 @@ Regenerate with:
 
 ## A machine that reports itself
 
-*test_a_machine_that_reports_itself.py — 432 behaviours*
+*test_a_machine_that_reports_itself.py — 457 behaviours*
 
 
 **What it takes**
@@ -608,7 +608,8 @@ Regenerate with:
 - a machine whose board is part of its record carries it  
   An IBM 5150, whose BIOS ROM is a socket on the machine.
 - a machine with no board on record verifies one given on the page
-- a machine whose board was left out verifies nothing
+- a machine whose board was left out verifies nothing  
+  Its board tests are of no board.
 - a survey waiting for its machine verifies nothing until it is filed
 - a later failure takes it away
 - the next pass gives it back with its own date
@@ -701,6 +702,44 @@ Regenerate with:
 - the machines line names the parts it marked
 - without too where the machine was not marked
 - the receipt at the machine says so
+
+**The blue check**
+
+- a part whose own test passed has it
+- so has every other part a test is of  
+  The network card has no test of its own: the survey came through it.
+- a computer whose every test passed has one of its own  
+  With no motherboard on record, so its board gives it nothing.
+- whatever its board says
+- its details say its own where it has one and else its boards
+- its own stays when its board is taken out
+- a board surveyed on its own goes by its board tests  
+  Which ask more of its memory than every test passing does.
+- nothing a survey has not tested has one
+- nor a hard disk  
+  It is read, not tested.
+- nor a part recorded working that no survey tested  
+  Its machine's check is the machine's.
+- a later failure takes it away and leaves the condition
+- the next survey that passes it gives it back with its own date
+- a survey that skipped its test changes nothing
+- one filed late does not outvote a newer one
+- a computers check goes by its newest survey to decide
+- a survey with a test skipped or stopped part way changes nothing for a computer
+- deleting a survey takes away what it said
+- giving another part on the surveys page moves it  
+  And writes nothing in the history of the part it leaves.
+- the check is not the condition  
+  Faulty written by hand stands beside it until a survey fails the part.
+- a visitor sees it without the survey
+- the gallery every item and a machines parts mark it  
+  Beside the tested card's name, and not beside the one nothing tested.
+- a part working already is told it was verified
+- a survey that takes it away says why
+- one that changes nothing says nothing  
+  Verified already, and Working already.
+- a computers line needs no words of its own  
+  Every test passed is what gives it its check.
 
 **RO ms**
 
@@ -4062,7 +4101,7 @@ Regenerate with:
 
 ## Migrations
 
-*test_migrations.py — 49 behaviours*
+*test_migrations.py — 51 behaviours*
 
 - upgrade head on empty database  
   A fresh database migrates cleanly to head.
@@ -4146,6 +4185,9 @@ Regenerate with:
 - 0056 raises what is below working and leaves the rest
 - 0056 can be downgraded and upgraded again  
   Down, the conditions it raised are left: what they were is kept nowhere.
+- 0057 keeps what every survey already taken said of what it tested  
+  By ADR-0062's rule: each part a survey's own tests passed or failed, by ADR-0061's rules, and the computer it was filed against where every test passed or one failed.
+- 0057 can be downgraded and upgraded again
 
 
 ## Model pages

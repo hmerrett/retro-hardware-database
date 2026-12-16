@@ -77,9 +77,9 @@ class _CardFields(TypedDict):
     acquired: str
     catsort: int
     sub: str
-    # A motherboard a survey has verified, a machine whose board is part of its own
-    # record, or a computer with a verified motherboard fitted in it (ADR-0056): the
-    # blue check on its card and in its row.
+    # Whatever a survey has verified (a board, a part, a computer), or a computer with
+    # a verified motherboard fitted in it (ADR-0056, ADR-0062): the blue check on its
+    # card and in its row.
     verified: bool
 
 
