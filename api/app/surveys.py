@@ -3109,6 +3109,31 @@ def _has_floppy(db: Session, tag: str) -> bool:
     return row.first() is not None
 
 
+def _floppy_controller(db: Session, machine: str) -> str:
+    """The tag of the one part fitted directly in a machine whose record lists a floppy
+    controller among its ports, a card of its own (ADR-0063): the controller the floppy
+    test reset and read through, where no other part in the machine, its motherboard
+    included, lists one. "" where none does, where two do, since the survey cannot tell
+    which answered at 3F0h, and where the one that does is the motherboard, which goes
+    by its own tests (ADR-0055)."""
+    if not machine:
+        return ""
+    fitted = (
+        db.query(Part.asset_id, Part.type)
+        .join(PartPort, PartPort.part_id == Part.asset_id)
+        .filter(
+            Part.inside_id == machine.upper(),
+            Part.disposed.is_(False),
+            PartPort.port == "Floppy",
+        )
+        .distinct()
+        .all()
+    )
+    if len(fitted) != 1 or fitted[0][1] == "motherboard":
+        return ""
+    return fitted[0][0].upper()
+
+
 def _is_memory(db: Session, tag: str) -> bool:
     """Whether a part is a memory card or module: the part form's Memory type."""
     part = _part(db, tag)
@@ -3189,10 +3214,13 @@ def _verdict(keys: Mapping[str, str], tests: list[str]) -> PartTest:
     return PartTest("PASS", f"its {words(list(results))} test{plural} passed")
 
 
-def part_tests(db: Session, keys: Mapping[str, str], found: list[Finding]) -> dict[str, PartTest]:
+def part_tests(
+    db: Session, keys: Mapping[str, str], found: list[Finding], machine: str = ""
+) -> dict[str, PartTest]:
     """What a survey's tests said of each part of its own that a test is of (MANUAL §23,
     "A part its own test shows working"), by tag: the video card, the network card, the
-    card with the ports, a floppy drive, a memory card. A part given for more than one of
+    card with the ports, a floppy drive, a memory card, and the floppy controller fitted
+    in the `machine` the survey was filed against. A part given for more than one of
     them is judged on all their tests together. A card given for the expanded memory the
     survey found decides nothing, since no test reaches expanded memory. Built into the
     motherboard, left out or not answered yet, a finding names no part, and the
@@ -3207,6 +3235,14 @@ def part_tests(db: Session, keys: Mapping[str, str], found: list[Finding]) -> di
         tests = _own_tests(db, keys, f)
         if tests is not None:
             tests_of.setdefault(f["part"].upper(), []).extend(tests)
+    # No finding is a floppy controller of its own, so the card the ports were given as
+    # is the only one a finding gives the floppy test to. Where none took it, it is the
+    # machine's one floppy controller's, fitted in it, which nothing need have answered
+    # for (ADR-0063).
+    if not any("FDC" in tests for tests in tests_of.values()):
+        controller = _floppy_controller(db, machine)
+        if controller:
+            tests_of.setdefault(controller, []).append("FDC")
     return {
         tag: PartTest("", "its expanded memory is not tested")
         if tag in expanded
@@ -3216,13 +3252,15 @@ def part_tests(db: Session, keys: Mapping[str, str], found: list[Finding]) -> di
 
 
 def _part_verdicts(
-    db: Session, keys: Mapping[str, str], found: list[Finding]
+    db: Session, keys: Mapping[str, str], found: list[Finding], subject: Computer | Part | None
 ) -> dict[str, tuple[Part, PartTest]]:
     """The parts this survey's own tests decided about, passed or failed, by tag, with
     the part itself. A motherboard is the board tests' (ADR-0055), and a tag no longer
-    in the register is told nothing."""
+    in the register is told nothing. A bare board has no floppy controller fitted in it
+    to be told about."""
+    machine = subject.asset_id if isinstance(subject, Computer) else ""
     decided: dict[str, tuple[Part, PartTest]] = {}
-    for tag, said in part_tests(db, keys, found).items():
+    for tag, said in part_tests(db, keys, found, machine).items():
         part = _part(db, tag)
         if said.result and part is not None and part.type != "motherboard":
             decided[tag] = (part, said)
@@ -3268,7 +3306,7 @@ def _point_part_tests(
     left, and where this survey gave it the check its history says so; where this survey
     took the check away, its history says why. A part recorded Working or Restored whose
     test failed is pointed out instead: a survey never writes Faulty."""
-    parts = _part_verdicts(db, keys, found)
+    parts = _part_verdicts(db, keys, found, subject)
     before = _newest_verdicts(db, parts)
     _keep_verdicts(db, s, keys, parts, subject)
     after = _newest_verdicts(db, parts)

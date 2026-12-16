@@ -1686,7 +1686,9 @@ def test_0056_marks_each_part_its_own_test_showed_working(scratch_db_url):
             ),
         ],
     )
-    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    # To 0056 alone: RH-IO02 is the machine's one floppy controller, which 0058 also
+    # gives the floppy test to (ADR-0063).
+    assert _alembic(scratch_db_url, "upgrade", "0056_parts_shown_working").returncode == 0
     with engine.begin() as conn:
         assert _conditions(conn) == {
             "RH-MACH": None,
@@ -1842,4 +1844,124 @@ def test_0057_can_be_downgraded_and_upgraded_again(scratch_db_url):
     assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
     with engine.begin() as conn:
         assert _verdicts_kept(conn) == [("2026-11-01 09:00:00", "RH-VID1", "PASS")]
+    engine.dispose()
+
+
+# --- 0058: a floppy controller fitted in a machine goes by the floppy test --------------
+
+# The revision 0058 builds on.
+BEFORE_CONTROLLER = "0057_survey_verdicts"
+
+
+def test_0058_keeps_what_the_floppy_test_said_of_the_machines_controller(scratch_db_url):
+    """By ADR-0063's rule, from the surveys already taken: the one part fitted in the
+    machine whose ports list a floppy controller, where no finding gave the test to a
+    part, which the survey only asked about as a part still there. Its newest verdict
+    passed, so it is marked Working, from Faulty, and nothing is written in its
+    history."""
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [("RH-FDC1", "io", "Faulty", ["Floppy"]), ("RH-VID1", "video", "", [])],
+        [
+            (
+                "2026-11-01 09:00:00",
+                {"TEST_FDC": "FAIL", "DETAIL_FDC": "A: CRC error at cyl 30 head 1"},
+                [],
+            ),
+            # No drive: the controller was not tried.
+            ("2026-11-01 10:00:00", {"TEST_FDC": "NA"}, []),
+            ("2026-11-01 11:00:00", DISK_READ, [_found("video", "RH-VID1")]),
+        ],
+        revision=BEFORE_CONTROLLER,
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _verdicts_kept(conn) == [
+            ("2026-11-01 09:00:00", "RH-FDC1", "FAIL"),
+            ("2026-11-01 11:00:00", "RH-FDC1", "PASS"),
+        ]
+        assert _conditions(conn)["RH-FDC1"] == "Working"
+        assert conn.execute(text("SELECT COUNT(*) FROM log_entry")).scalar() == 0
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        [("RH-FDC1", "io", "", ["Floppy"]), ("RH-IO01", "io", "", ["Floppy", "Serial"])],
+        [("RH-FDC1", "io", "", ["Floppy"]), ("RH-BRD1", "motherboard", "", ["Floppy"])],
+        [("RH-BRD1", "motherboard", "", ["Floppy"])],
+    ],
+    ids=["two cards", "a card and the motherboard", "the motherboard alone"],
+)
+def test_0058_leaves_a_machine_whose_controller_is_not_one_card(scratch_db_url, parts):
+    """The survey cannot tell which controller answered, and a motherboard goes by its
+    own tests (ADR-0055)."""
+    engine = _parts_surveyed(
+        scratch_db_url, parts, [("2026-11-01 09:00:00", DISK_READ, [])], revision=BEFORE_CONTROLLER
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _verdicts_kept(conn) == []
+        assert set(_conditions(conn).values()) <= {"", None}
+    engine.dispose()
+
+
+def test_0058_leaves_a_survey_that_gave_the_test_to_the_card_with_the_ports(scratch_db_url):
+    """The floppy test was that card's (ADR-0061), wherever it is kept."""
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [("RH-FDC1", "io", "", ["Floppy"])],
+        [("2026-11-01 09:00:00", DISK_READ | PORTS_PASSED, [_found("ports", "RH-IO09")])],
+        revision=BEFORE_CONTROLLER,
+    )
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO register (asset_id, what) VALUES ('RH-IO09', 'part')"))
+        conn.execute(text("INSERT INTO parts (asset_id, type) VALUES ('RH-IO09', 'io')"))
+        conn.execute(
+            text("INSERT INTO part_port (part_id, port, count) VALUES ('RH-IO09', 'Floppy', 1)")
+        )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _verdicts_kept(conn) == []
+    engine.dispose()
+
+
+def test_0058_passes_over_a_survey_taken_before_the_controller_was_fitted(scratch_db_url):
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [("RH-FDC1", "io", "", ["Floppy"])],
+        [
+            ("2026-11-01 09:00:00", DISK_READ, []),
+            ("2026-11-03 09:00:00", {"TEST_FDC": "FAIL", "DETAIL_FDC": "A: seek failed"}, []),
+        ],
+        revision=BEFORE_CONTROLLER,
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO moves (asset_id, to_id, moved_at, how) "
+                "VALUES ('RH-FDC1', 'RH-MACH', '2026-11-02 09:00:00', 'edit')"
+            )
+        )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _verdicts_kept(conn) == [("2026-11-03 09:00:00", "RH-FDC1", "FAIL")]
+        assert _conditions(conn)["RH-FDC1"] == ""
+    engine.dispose()
+
+
+def test_0058_can_be_downgraded_and_upgraded_again(scratch_db_url):
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [("RH-FDC1", "io", "", ["Floppy"])],
+        [("2026-11-01 09:00:00", DISK_READ, [])],
+        revision=BEFORE_CONTROLLER,
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    down = _alembic(scratch_db_url, "downgrade", BEFORE_CONTROLLER)
+    assert down.returncode == 0, f"downgrade from 0058 failed:\n{down.stderr}"
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _verdicts_kept(conn) == [("2026-11-01 09:00:00", "RH-FDC1", "PASS")]
     engine.dispose()

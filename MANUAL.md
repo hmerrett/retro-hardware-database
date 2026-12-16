@@ -5036,7 +5036,8 @@ was upgraded, without a line in their histories.
 ### A part its own test shows working
 
 Some of a survey's tests are of one part, and the survey knows which part that is:
-the one given for it at the machine, or on the survey's page. Where that part's own
+the one given for it at the machine, or on the survey's page, or for the floppy
+controller the one fitted in the machine. Where that part's own
 test passes, it is marked **Working** over any condition below that, as a [verified
 board](#verified-from-the-boards-tests) is. It has the [blue check](#the-blue-check)
 too, whatever its condition, until a newer survey fails that test.
@@ -5046,6 +5047,7 @@ too, whatever its condition, until a newer survey fails that test.
 | The video card | the video memory test |
 | The network card | the survey itself, which reached the register through it |
 | The card with the serial and parallel ports | the serial test where the survey found a serial port, the parallel test where it found a parallel port, and the floppy test where the card's **Ports** lists a floppy controller |
+| The floppy controller fitted in the machine, where no card given for the ports has one | the floppy test, where it is the only part fitted in the machine whose **Ports** lists a floppy controller |
 | Floppy drive A: | the floppy test, where it read every track of the disk in A: (`80 cyl x 2 sides, write ok, 300.1 rpm`) |
 | Floppy drive B: | the floppy test run with `/WRITEB`, where it wrote every track of the scratch disk in B: (`, B: ok`) |
 | A memory card given under **Anything else** | both memory tests, with all the memory the PC counts tested |
@@ -5060,6 +5062,14 @@ too, whatever its condition, until a newer survey fails that test.
   both to pass.
 - **The network card** needs no test. The report reached the register through it,
   so it sent and received. A bench card is marked as a fitted card is.
+- **A floppy controller of its own** (an IBM PC's or an XT's floppy card) is found
+  by no question at the machine, and the survey only asks whether it is still there.
+  The floppy test is the card's where it is the one part fitted in the machine whose
+  **Ports** lists a floppy controller. A motherboard that lists one too, or a second
+  card, makes it nobody's, since the survey cannot tell which controller answered.
+  Where the card the ports were given as lists one, the test is that card's. Any pass
+  counts, with no disk in A: too, and any failure fails it, since a failure on A: can
+  be the controller's.
 - **A floppy drive** counts only where the test reached it. With no disk in A:, the
   floppy test passes on the controller alone (`IRQ6 ok; no disk in A: to read`),
   which says nothing of the drive. A failure on A: (its boot sector, a track, its

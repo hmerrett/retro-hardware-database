@@ -3774,6 +3774,90 @@ class TestAPartItsOwnTestShowsWorking:
             f"{b}'s condition"
         ]
 
+    # The floppy controller fitted in the machine, a card that no finding names: by the
+    # floppy test, where it is the one part fitted there that lists a floppy controller
+    # (ADR-0063).
+
+    @pytest.mark.parametrize(
+        ("floppy", "detail", "now"),
+        [
+            ("PASS", "40 cyl x 2 sides, write ok, 300.1 rpm", "Working"),
+            # The controller reset and interrupted, with no disk to read.
+            ("PASS", "IRQ6 ok; no disk in A: to read", "Working"),
+            ("FAIL", "A: CRC error at cyl 30 head 1", "Faulty"),
+            # No drive: the controller was not tried.
+            ("NA", "no floppy drives", "Faulty"),
+        ],
+    )
+    def test_the_floppy_controller_fitted_in_the_machine_goes_by_the_floppy_test(
+        self, client, computer, part, floppy, detail, now
+    ):
+        """An IBM PC's floppy card, fitted by hand, which the survey only asks about as a
+        part still there."""
+        machine = computer()["asset_id"]
+        tag = card(part, "io", specs="Ports: 2× Floppy", computer_id=machine, condition="Faulty")
+        tests = BOARD_PASSED | {"TEST_FDC": floppy, "DETAIL_FDC": detail}
+        survey(client, TAG=machine, **tests)
+        assert condition(client, tag) == now
+        assert bool(verified(client, tag)) is (now == "Working")
+
+    def test_the_controllers_history_says_what_its_condition_was(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part, "io", specs="Ports: 2× Floppy", computer_id=machine, condition="Faulty")
+        survey(client, TAG=machine, **BOARD_PASSED | DISK_READ)
+        (line,) = lines(client, tag, "survey")
+        assert line["message"] == (
+            f"Marked Working in a survey of {machine}: its floppy test passed. It was Faulty."
+        )
+
+    def test_a_working_controller_whose_floppy_test_failed_is_pointed_out(
+        self, client, computer, part
+    ):
+        machine = computer()["asset_id"]
+        tag = card(part, "io", specs="Ports: 2× Floppy", computer_id=machine, condition="Working")
+        tests = BOARD_PASSED | DISK_READ | {"RESULT": "FAIL", "TEST_FDC": "FAIL"}
+        made = survey(
+            client, TAG=machine, **tests | {"DETAIL_FDC": "no IRQ6 after controller reset"}
+        )
+        assert condition(client, tag) == "Working"
+        assert {
+            "field": f"{tag}'s condition",
+            "recorded": "Working",
+            "found": "its floppy test failed",
+        } in made["differs"]
+
+    @pytest.mark.parametrize(
+        "other",
+        [
+            {"type": "io", "specs": "Ports: Floppy, Serial"},
+            # A board with a controller of its own, which goes by its own tests.
+            {"type": "motherboard", "specs": "Ports: Floppy, IDE"},
+        ],
+        ids=["another card", "the motherboard"],
+    )
+    def test_not_where_another_part_in_the_machine_lists_one(self, client, computer, part, other):
+        """The survey cannot tell which controller answered at 3F0h."""
+        machine = computer()["asset_id"]
+        tag = card(part, "io", specs="Ports: 2× Floppy", computer_id=machine)
+        part(model="Other", computer_id=machine, **other)
+        survey(client, TAG=machine, **BOARD_PASSED | DISK_READ)
+        assert condition(client, tag) == ""
+
+    def test_nor_where_the_card_the_ports_were_given_as_lists_one(self, client, computer, part):
+        """The floppy test is that card's, as it has been (ADR-0061)."""
+        machine = computer()["asset_id"]
+        fitted = card(part, "io", specs="Ports: 2× Floppy", computer_id=machine)
+        given = card(part, "io", specs="Ports: Floppy, Serial, Parallel")
+        survey(client, TAG=machine, PORTS_ANSWER=given, **BOARD_PASSED | PORTS_PASSED | DISK_READ)
+        assert (condition(client, given), condition(client, fitted)) == ("Working", "")
+
+    def test_one_kept_somewhere_else_is_not(self, client, computer, part):
+        """Only what is fitted in the machine the survey was filed against."""
+        machine, elsewhere = computer()["asset_id"], computer()["asset_id"]
+        tag = card(part, "io", specs="Ports: 2× Floppy", computer_id=elsewhere)
+        survey(client, TAG=machine, **BOARD_PASSED | DISK_READ)
+        assert condition(client, tag) == ""
+
     # A memory card given under Anything else: by both memory tests, with all the memory
     # the PC counts tested, as a verified board's must be.
 
