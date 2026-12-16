@@ -2740,8 +2740,8 @@ def _condition(
 ) -> None:
     """Working from a full pass (MANUAL §23, "Working, from the tests").
 
-    A computer is raised from any condition below Working (BELOW_WORKING), a chosen one
-    too, as a verified board and a part whose own tests passed are (ADR-0065). Only by
+    A computer is raised from any condition but Working and Restored (`below_working`),
+    a chosen one too, as a verified board and a part whose own tests passed are (ADR-0065). Only by
     the newest survey that decided about it, as ADR-0062 orders them, so one filed late
     marks nothing; and by every such survey, so a Faulty written since the last one
     stands until the next. Its verdict must already be kept.
@@ -2754,7 +2754,7 @@ def _condition(
     recorded = (subject.condition or "").strip()
     if isinstance(subject, Computer):
         newest = _newest_verdicts(db, [subject.asset_id]).get(subject.asset_id.upper())
-        if newest is None or newest[2] != s.id or recorded.casefold() not in BELOW_WORKING:
+        if newest is None or newest[2] != s.id or not below_working(recorded):
             return
         subject.condition = "Working"
         if "condition" not in done.filled:
@@ -3016,23 +3016,32 @@ def marked(db: Session, tags: Iterable[str] | None = None) -> set[str]:
     return shown
 
 
-# The conditions a survey that verifies a board raises to Working (ADR-0057), and so does
-# one whose own tests of a part passed (ADR-0061) or whose every test passed on a
-# computer (ADR-0065): blank, and each that says less than Working does. Restored says
-# more, and a word outside the list was typed by somebody before there was a list, so
-# nothing here ranks it.
-BELOW_WORKING = frozenset({"", "untested", "partially working", "faulty", "for parts/repair"})
+# The conditions that say a thing works, compared without regard to case. Restored says
+# more than Working does.
+_SAYS_WORKING = frozenset({"working", "restored"})
 
 
-def _mark_working(db: Session, tag: str) -> bool:
+def below_working(condition: str | None) -> bool:
+    """Whether a survey that passes a thing raises its condition to Working: a board its
+    board tests verify (ADR-0057), a part whose own tests passed (ADR-0061), a computer
+    whose every test passed (ADR-0065). Every condition does but Working and Restored:
+    blank, Untested, Partially working, Faulty, For parts/repair, and a word somebody
+    typed outside the list (`RAM fault`), since a passing test is the newest word on the
+    thing (ADR-0065)."""
+    return (condition or "").strip().casefold() not in _SAYS_WORKING
+
+
+def _mark_working(db: Session, tag: str) -> str | None:
     """Mark what a survey has just verified Working, where its condition is below that
     (ADR-0057): the board, or the machine whose board is part of its own record, and
-    never the computer a board is fitted in. True where it changed anything."""
+    never the computer a board is fitted in. The condition it replaced, blank included,
+    for the history to say; None where it changed nothing."""
     thing = _subject(db, tag)
-    if thing is None or (thing.condition or "").strip().casefold() not in BELOW_WORKING:
-        return False
+    if thing is None or not below_working(thing.condition):
+        return None
+    was = (thing.condition or "").strip()
     thing.condition = "Working"
-    return True
+    return was
 
 
 def _point_board_tests(
@@ -3059,7 +3068,10 @@ def _point_board_tests(
         return ""
     deciding = _board_verdicts(db, [board]).get(board)
     now = deciding is not None
-    marked = deciding is not None and deciding[1] == s.id and _mark_working(db, board)
+    was = _mark_working(db, board) if deciding is not None and deciding[1] == s.id else None
+    marked = was is not None
+    # A condition somebody chose is said, so that what it said is not lost (ADR-0065).
+    chosen = was if was and was.casefold() != "untested" else ""
     if now == before and not marked:
         return ""
     if own_line and board == (s.machine or "").upper():
@@ -3069,13 +3081,17 @@ def _point_board_tests(
             if "condition" not in done.filled:
                 done.filled.append("condition")
             done.differs[:] = [d for d in done.differs if d["field"] != "condition"]
+            done.was = done.was or chosen
         if now == before:
             return ""
         return "Verified." if now else "No longer verified."
     if now == before:
-        line = f"Marked Working in a survey of {s.machine}."
+        line = f"Marked Working in a survey of {s.machine}." + (
+            f" It was {chosen}." if chosen else ""
+        )
     elif now:
         line = f"Verified in a survey of {s.machine}." + (" Marked Working." if marked else "")
+        line += f" It was {chosen}." if chosen else ""
     else:
         # Only this survey's verdict was added, so a board that stopped being verified
         # did so because the survey failed it.
@@ -3107,11 +3123,10 @@ def board_line(db: Session, s: Survey) -> str:
 
 # --- Working, from a part's own test --------------------------------------------------------
 
-# A part whose own test passed is raised to Working from the conditions a verified board
-# is (BELOW_WORKING, ADR-0057), over a condition somebody chose as well (ADR-0061). The
-# conditions that say a part works, which a failure of its own test is pointed out
-# against on the survey's page instead:
-_SAYS_WORKING = frozenset({"working", "restored"})
+# A part whose own test passed is raised to Working as a verified board is
+# (`below_working`, ADR-0057), over a condition somebody chose as well (ADR-0061). A
+# failure of its own test is pointed out on the survey's page against a condition that
+# says it works (_SAYS_WORKING) instead.
 # How a part a survey marked Working is kept among what it filled in (`RH-K7Q2's
 # condition`), as what it filled in on a part is (`RH-K7Q2's capacity`, ADR-0059).
 _CONDITION_OF = "'s condition"
@@ -3355,7 +3370,7 @@ def _point_part_tests(
         was = recorded.casefold()
         line = ""
         if newest is not None and newest[2] == s.id and said.result == "PASS":
-            if was in BELOW_WORKING:
+            if below_working(was):
                 part.condition = "Working"
                 done.filled.append(f"{tag}{_CONDITION_OF}")
                 # A condition somebody chose is said, so that what it said is not lost.

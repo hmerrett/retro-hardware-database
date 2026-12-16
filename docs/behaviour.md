@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3717 behaviours, from 100 files.*
+*3748 behaviours, from 101 files.*
 
 
 ## A barcode takes the room the words leave
@@ -562,8 +562,8 @@ Regenerate with:
 - a failed test never writes faulty  
   A failure says where to look rather than what the machine is.
 - a run that was stopped part way marks nothing
-- restored working and a word outside the list are left  
-  Restored says more than Working does; a word typed before the list existed is somebody's, and nothing ranks it.
+- restored and working are left  
+  Restored says more than Working does.
 - every survey that passes every test does it  
   Not only the first: somebody may have written Faulty on it in between, and what they wrote stands until the next survey that passes every test.
 - a survey filed late marks nothing  
@@ -653,8 +653,8 @@ Regenerate with:
 
 - a survey that verifies a board marks it working
 - so does one that verifies the board in a machine
-- restored working and a word outside the list are left  
-  Restored says more than Working does; a word typed before the list existed is somebody's, and nothing ranks it.
+- restored and working are left  
+  Restored says more than Working does.
 - every survey that verifies it does it  
   Not only the one that first verified it: somebody may have written Faulty on it in between.
 - a survey filed late marks nothing  
@@ -691,7 +691,7 @@ Regenerate with:
   A sound card is found and named, and nothing tests it.
 - a chosen condition below working is raised  
   As a verified board's is: the newest test is the part's newest word.
-- restored and words the rule does not know are left
+- restored is left
 - every survey that passes it raises it again
 - the history says what condition it raised
 - a later failure leaves the condition and is pointed out  
@@ -857,6 +857,56 @@ Regenerate with:
 - its page says how its memory was worked out
 - its receipt says all it filled in the score among it  
   In lines a DOS screen can show.
+
+
+## A rom read again
+
+*test_a_rom_read_again.py — 30 behaviours*
+
+
+**The rule**
+
+- the same bytes are the same rom
+- what the bus floated below the rom is not rom  
+  A stray here, another byte altogether there: the ROM above it is the same.
+- a gap inside a rom is rom  
+  IBM filled the gaps in its PS/2 BIOS with CCh.
+- erased space below the rom is rom  
+  FF is what an erased chip holds, and a module written into it is a change.
+- a copy the firmware wrote into is the same rom
+- a rom burnt again is another rom  
+  A disk table patched, and the checksum put right so the BIOS starts.
+- another revision of the chip is another rom  
+  Two 5150s, their BIOSes one byte of a part number and the checksum apart, the empty sockets below each floating as they please.
+- more than the firmware writes is another rom
+- another size is another rom
+- a copy of nothing but the bus is no rom
+- the copy as it was read comes back from the file and its delta
+- a delta for a file of another size is refused
+
+**A survey sending it again**
+
+- a bios read again is the one file whatever the bus floated
+- one the bios wrote into is the one file too
+- a rom burnt again is a file of its own
+- another machine of the same model reads the one file too
+- its page says it was read again
+- a copy that is the file says nothing of the sort
+- the copy as it was read is handed over byte for byte
+- a rom it kept no file of is not there
+- a visitor is handed no copy
+- its delta stays out of the api
+
+**Folding what an older register kept**
+
+- it finds each copy and the file it is a read of
+- on its own it only reports
+- folding leaves one file that every survey of it names
+- the file takes the links the copies had
+- what it folds is kept in its folder first
+- undo puts back every file link and survey
+- a file put back already is left as it is
+- nothing to fold is said so
 
 
 ## A second of a model
@@ -4128,7 +4178,7 @@ Regenerate with:
 
 ## Migrations
 
-*test_migrations.py — 62 behaviours*
+*test_migrations.py — 63 behaviours*
 
 - upgrade head on empty database  
   A fresh database migrates cleanly to head.
@@ -4225,9 +4275,10 @@ Regenerate with:
 - 0058 can be downgraded and upgraded again
 - 0059 marks a computer whose newest survey passed every test working  
   RH-ZN79's case, by ADR-0065's rule: Faulty, written by hand, and the newest survey of it passed every test.
+- 0059 writes a line of its own where the surveys is not there
 - 0059 leaves a computer whose newest survey failed a test  
   An older pass is not the newest survey to decide, and a failure never writes Faulty or takes Working away.
-- 0059 raises what is below working and leaves the rest
+- 0059 raises every condition but working and restored
 - 0059 leaves a condition changed since the survey  
   Changed by hand after the survey, it is the owner's latest word, which a survey filed then would have left standing.
 - 0059 leaves a computer disposed of

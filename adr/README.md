@@ -213,8 +213,9 @@ future reader (or a returning maintainer) doesn't have to reverse-engineer it.
 - [0061](0061-a-part-its-own-test-shows-working-is-marked-working.md) — A part its
   own test shows working is marked Working — *Accepted* (amends
   [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md); amended by
-  [0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md) and
-  [0063](0063-the-floppy-test-is-the-machines-one-floppy-controllers.md))
+  [0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md),
+  [0063](0063-the-floppy-test-is-the-machines-one-floppy-controllers.md) and
+  [0065](0065-a-computer-whose-every-test-passed-is-marked-working.md))
 - [0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md) —
   Whatever a survey's tests show working has the blue check — *Accepted* (amends
   [0056](0056-verified-leaves-out-the-clocks-battery-and-is-a-blue-check.md) and
@@ -227,5 +228,6 @@ future reader (or a returning maintainer) doesn't have to reverse-engineer it.
   [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md))
 - [0065](0065-a-computer-whose-every-test-passed-is-marked-working.md) — A
   computer whose every test passed is marked Working — *Accepted* (amends
-  [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md) and
-  [0057](0057-a-board-a-survey-verifies-is-marked-working.md))
+  [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md),
+  [0057](0057-a-board-a-survey-verifies-is-marked-working.md) and
+  [0061](0061-a-part-its-own-test-shows-working-is-marked-working.md))

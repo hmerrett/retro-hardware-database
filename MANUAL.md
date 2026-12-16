@@ -798,7 +798,7 @@ Field by field:
 | **TopBench score** | The DOS benchmark's score for *this* machine. Only shown while the machine is not a catalogue model — there is no TopBench for a Spectrum. A [survey](#part-of-the-machine) that ran TopBench writes its score here, over any score already recorded. See [about TopBench](#about-topbench). |
 | **Memory** | Three inputs; see [section 7](#7-memory). |
 | **Drives** | A table of rows; see [section 8](#8-drives). |
-| **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working** on the computer, over anything but **Restored**, because a test that was run is not a guess, and so does one that [verifies a motherboard](#verified-from-the-boards-tests), on the board. One whose [own test of a part passed](#a-part-its-own-test-shows-working) (the video card, the network card, the card with the ports, a floppy drive, a memory card) writes **Working** on that part, over anything but **Restored**, as on a verified board. |
+| **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working** on the computer, over anything but **Restored** (a word typed outside the list too), because a test that was run is not a guess, and so does one that [verifies a motherboard](#verified-from-the-boards-tests), on the board. One whose [own test of a part passed](#a-part-its-own-test-shows-working) (the video card, the network card, the card with the ports, a floppy drive, a memory card) writes **Working** on that part, over anything but **Restored**, as on a verified board. |
 | **Source** | Where or how you got it. |
 | **Acquired date** | |
 | **Location** | The location the machine is kept in — a shelf, a box, a room. Chosen from your locations, or a new one named here. See [where it is kept](#where-it-is-kept). |
@@ -4909,10 +4909,10 @@ is not a guess. It is the tests, run, and its line in the history says how they
 went.
 
 So a survey whose every test passed marks the machine **Working**, over any
-condition below that: blank, **Untested**, **Partially working**, **Faulty** and
-**For parts/repair**. A machine recorded as **Faulty**, repaired, and surveyed, is
-**Working** without anybody saying so twice. **Restored** says more than **Working**
-does, and is left as it is, and so is a condition outside that list. A test that
+condition but **Restored**: blank, **Untested**, **Partially working**, **Faulty**,
+**For parts/repair**, and a word typed outside the list (`RAM fault`). A machine
+recorded as **Faulty**, repaired, and surveyed, is **Working** without anybody saying
+so twice. **Restored** says more than **Working** does, and is left as it is. A test that
 does not apply to the machine (a clock on an XT, a second interrupt controller on a
 PC) does not count against it. One that was skipped does, because a skipped test
 has not been run.
@@ -4950,8 +4950,8 @@ which ask more of its memory. Every test passing marks a blank or **Untested** b
 board that passes every test without them is pointed out on the survey's page.
 
 Machines whose newest survey had already passed every test were marked the same way
-as the register was upgraded, without a line in their histories, unless somebody had
-changed the condition since that survey.
+as the register was upgraded, unless somebody had changed the condition since that
+survey. That survey's line in the machine's history says so, in the same words.
 
 Only the machine's condition changes, and the parts in it keep theirs, except
 where a test is of one part and the survey knows which part that is. The
@@ -5028,8 +5028,9 @@ The computer's says nothing of the board's check, which is the board's.
 **A verified board is Working.** A survey that verifies a board marks it **Working**
 when its condition is below that: blank, **Untested**, **Partially working**,
 **Faulty** or **For parts/repair**. A board recorded as **Faulty**, repaired, and
-verified, is **Working** without anybody saying so twice. **Restored** says more than
-**Working** does, and is left as it is, and so is a condition outside that list.
+verified, is **Working** without anybody saying so twice, and so is one with a word
+typed outside the list (`RAM fault`). **Restored** says more than **Working** does,
+and is left as it is.
 
 - **Every survey that verifies it does it**, not only the first: a board already
   verified that somebody has since marked **Faulty** is marked **Working** again by
@@ -5046,7 +5047,9 @@ verified, is **Working** without anybody saying so twice. **Restored** says more
   away and leaves the condition, since a survey never writes **Faulty**, and deleting
   a survey leaves it too.
 - **The board's history says so**: `Marked Working.` at the end of its line, or
-  `Marked Working in a survey of RH-F792.` where it was verified already.
+  `Marked Working in a survey of RH-F792.` where it was verified already. Where the
+  condition it raised was one somebody chose, the line ends with what that was:
+  `It was Faulty.`
 
 Boards already verified when this arrived were marked the same way as the register
 was upgraded, without a line in their histories.
@@ -5103,10 +5106,9 @@ too, whatever its condition, until a newer survey fails that test.
   reaches expanded memory. Memory the PC does not count (a card whose switches it is
   set below) is not tested at all, and the survey cannot tell: giving the card at the
   machine is taken to say it is in use.
-- **Over any condition below Working**, as a verified board is: blank,
-  **Untested**, **Partially working**, **Faulty** and **For parts/repair**.
-  **Restored** says more than Working and is left, as is any word the register does
-  not know. Every survey that passes the part raises it again, so a **Faulty**
+- **Over any condition but Restored**, as a verified board is: blank,
+  **Untested**, **Partially working**, **Faulty**, **For parts/repair**, and a word
+  typed outside the list. **Restored** says more than Working and is left. Every survey that passes the part raises it again, so a **Faulty**
   written by hand stands until the next survey that passes it. The part's history
   says what the condition was.
 - **The newest survey decides**, by when it was taken. A survey filed late, older

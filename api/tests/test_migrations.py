@@ -2006,17 +2006,56 @@ def _kept(conn, sid):
 def test_0059_marks_a_computer_whose_newest_survey_passed_every_test_working(scratch_db_url):
     """RH-ZN79's case, by ADR-0065's rule: Faulty, written by hand, and the newest survey
     of it passed every test. That survey keeps the condition as filled in and no longer
-    points it out, and nothing is written in the history."""
+    points it out, and its line in the history says what the condition was."""
     engine, (failed, passed) = _computer_surveyed(
         scratch_db_url, [("2026-12-16 19:41:14", ONE_FAILED), ("2026-12-16 21:35:22", ALL_PASSED)]
     )
+    with engine.begin() as conn:
+        for when, said in (
+            ("2026-12-16 19:41:14", "Surveyed: 1 of 14 tests failed (memory)."),
+            ("2026-12-16 21:35:22", "Surveyed: every test passed."),
+        ):
+            conn.execute(
+                text(
+                    "INSERT INTO log_entry (asset_id, created_at, kind, message) "
+                    "VALUES ('RH-MACH', :w, 'survey', :m)"
+                ),
+                {"w": when, "m": said},
+            )
     assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
     with engine.begin() as conn:
         assert _conditions(conn)["RH-MACH"] == "Working"
         assert _kept(conn, passed) == (["condition"], [])
         # An older survey is left as it was filed.
         assert _kept(conn, failed) == ([], FAULTY_DIFFERS)
-        assert conn.execute(text("SELECT COUNT(*) FROM log_entry")).scalar() == 0
+        assert _history(conn) == [
+            ("2026-12-16 19:41:14", "Surveyed: 1 of 14 tests failed (memory)."),
+            ("2026-12-16 21:35:22", "Surveyed: every test passed. Marked Working (it was Faulty)."),
+        ]
+    engine.dispose()
+
+
+def _history(conn):
+    """RH-MACH's history, as (when, what it says), oldest first."""
+    query = text(
+        "SELECT created_at, message FROM log_entry WHERE asset_id = 'RH-MACH' "
+        "ORDER BY created_at, id"
+    )
+    return [(str(when), message) for when, message in conn.execute(query)]
+
+
+@pytest.mark.parametrize(
+    ("was", "said"),
+    [
+        ("", "Surveyed: every test passed. Marked Working."),
+        ("RAM fault", "Surveyed: every test passed. Marked Working (it was RAM fault)."),
+    ],
+)
+def test_0059_writes_a_line_of_its_own_where_the_surveys_is_not_there(scratch_db_url, was, said):
+    engine, _ = _computer_surveyed(scratch_db_url, [("2026-12-16 21:35:22", ALL_PASSED)], was)
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _history(conn) == [("2026-12-16 21:35:22", said)]
     engine.dispose()
 
 
@@ -2040,12 +2079,12 @@ def test_0059_leaves_a_computer_whose_newest_survey_failed_a_test(scratch_db_url
         ("Partially working", "Working"),
         ("Faulty", "Working"),
         ("For parts/repair", "Working"),
+        ("RAM fault", "Working"),
         ("Restored", "Restored"),
         ("Working", "Working"),
-        ("Mint", "Mint"),
     ],
 )
-def test_0059_raises_what_is_below_working_and_leaves_the_rest(scratch_db_url, was, now):
+def test_0059_raises_every_condition_but_working_and_restored(scratch_db_url, was, now):
     engine, _ = _computer_surveyed(scratch_db_url, [("2026-12-16 21:35:22", ALL_PASSED)], was)
     assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
     with engine.begin() as conn:

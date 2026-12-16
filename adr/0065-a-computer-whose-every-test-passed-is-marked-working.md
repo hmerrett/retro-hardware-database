@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-12-16
-**Amends:** [ADR-0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md) and [ADR-0057](0057-a-board-a-survey-verifies-is-marked-working.md)
+**Amends:** [ADR-0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md), [ADR-0057](0057-a-board-a-survey-verifies-is-marked-working.md) and [ADR-0061](0061-a-part-its-own-test-shows-working-is-marked-working.md)
 
 ## Context
 
@@ -24,19 +24,24 @@ passed every test. The board, the controller and the computer got the blue check
 (ADR-0062, ADR-0063), and the computer still read **Faulty**, with a `condition`
 difference on the survey's page. Asked whether a full pass should mark a Faulty
 computer Working, as it already does boards and parts, the owner answered "Change the
-rule".
+rule". Told that the rule still left Restored and any word outside the list alone, and
+that the catch-up wrote no history, the owner went further: "a passing test should
+override any other condition, mark it in the log and update it". Asked about
+**Restored**, which says more than Working, the owner chose to leave it.
 
 ## Decision
 
 **A survey in which every test passed marks the computer it was filed against Working,
-over any condition below Working, as a verified board and a part whose own tests
-passed are.**
+over any condition but Restored, as a verified board and a part whose own tests passed
+are, and says what the condition was.**
 
-- **Over the same conditions** (`surveys.BELOW_WORKING`): blank, **Untested**,
-  **Partially working**, **Faulty** and **For parts/repair**, compared without regard
-  to case or the spaces around them. **Working** and **Restored** are left, as is any
-  word outside the list, which somebody typed before there was a list and nothing
-  ranks.
+- **Over every condition but Working and Restored** (`surveys.below_working`): blank,
+  **Untested**, **Partially working**, **Faulty**, **For parts/repair**, and a word
+  somebody typed outside the list (`RAM fault`, on one computer), compared without
+  regard to case or the spaces around them. A passing test is the newest word on the
+  thing. **Restored** says more than Working, and is left. The same holds for a board
+  its board tests verify (ADR-0057) and a part whose own tests passed (ADR-0061), which
+  until now left a word outside the list alone.
 - **"Every test passed" is ADR-0043's full pass**, unchanged: every test passed or did
   not apply, at least one passed, and the run passed. A skipped test counts against
   it, and so does a run stopped part way.
@@ -57,8 +62,8 @@ passed are.**
   was, in brackets, so that what it said is not lost, as a part's line does
   (ADR-0061): `Marked Working (it was Faulty).` A machine whose board is part of its
   own record that its board tests raise from a chosen condition (ADR-0057) says it
-  too, since that is the same line on the same computer. This is the one change to
-  ADR-0057's words. A board's lines are as they were.
+  too, since that is the same line on the same computer. A board's own line ends the
+  same way, as a part's does (`Marked Working in a survey of RH-ZN79. It was Faulty.`).
 - **A machine whose board is part of its own record** (an IBM 5150 with no board of
   its own on record) is marked by either rule. Its board tests verifying it raise it
   (ADR-0057), and so does every test passing. Each rule asks its own newest survey,
@@ -77,9 +82,11 @@ passed are.**
   made after that survey was taken: that change is the owner's latest word, and would
   have stood against the survey had this rule been in force when it was filed. The survey that marked it keeps
   `condition` among what it filled in, and loses its `condition` difference. As 0051
-  to 0058 do, the rule is copied rather than imported, nothing is written in any
-  history, and the upgrade's log names each computer it marked and what its condition
-  was.
+  to 0058 do, the rule is copied rather than imported. Unlike them it writes the
+  history, as the owner asked: the survey's line on the computer gets the words filing
+  it now would write (`Surveyed: every test passed. Marked Working (it was Faulty).`),
+  or a line of its own dated with the survey where that line is not there. The
+  upgrade's log names each computer it marked and what its condition was.
 
 ## Consequences
 
@@ -90,7 +97,9 @@ passed are.**
   hums, a sticking key) is marked Working by the next survey that passes every test.
   The owner chose that, as for parts (ADR-0061). The history keeps what the condition
   said, and writing it again holds until the next full pass.
-- On the register as it stood on 16 December 2026, the migration marks one computer:
-  RH-ZN79, from **Faulty**.
+- On the register as it stood on 16 December 2026, the migration marks RH-ZN79, from
+  **Faulty**, and any computer with a word outside the list whose newest survey passed
+  every test. No board or part on record had such a word, so nothing else needs
+  catching up.
 - 0059's downgrade leaves the conditions it raised, as 0053, 0056 and 0058 do: what
   they were is kept only in the upgrade's log, and Working is what the surveys showed.

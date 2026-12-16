@@ -5,7 +5,8 @@ against Working only over a blank or Untested condition, and pointed out a Fault
 as a difference. A survey now marks it Working over any condition below Working, as a
 verified board (ADR-0057) and a part whose own tests passed (ADR-0061) are, where it is
 the newest survey that decided about the computer: by when it was taken, then the order
-it arrived, among the verdicts 0057 began keeping (ADR-0062).
+it arrived, among the verdicts 0057 began keeping (ADR-0062). Every condition is below
+Working but Working itself and Restored, a word somebody typed outside the list too.
 
 This catches up the computers the surveys already taken show working. A computer, not
 disposed of, whose newest kept verdict passed and whose condition is below Working is
@@ -15,9 +16,13 @@ survey had the rule been in force. The survey that marked it keeps `condition` a
 what it filled in and loses its `condition` difference, as filing it now would leave
 them.
 
-As in 0051 to 0058, the rule is copied here on purpose rather than imported, and nothing
-is written in any history. The upgrade's log names each computer it marked and what its
-condition was, and each it left because its condition was changed since.
+As in 0051 to 0058, the rule is copied here on purpose rather than imported. Unlike
+them, it writes the history, as the owner asked ("mark it in the log"): the survey's own
+line on the computer gets ` Marked Working.`, with what a chosen condition was in
+brackets (`Marked Working (it was Faulty).`), as filing it now would write; where that
+line is not there, a line of its own dated with the survey says it. The upgrade's log
+also names each computer it marked and what its condition was, and each it left because
+its condition was changed since.
 
 Downgrading leaves the conditions it raised, as 0053, 0056 and 0058 leave theirs: what
 they were is kept only in the upgrade's log, and Working is what the surveys showed.
@@ -40,8 +45,8 @@ depends_on = None
 
 log = logging.getLogger("alembic.runtime.migration")
 
-# As surveys.BELOW_WORKING, compared without regard to case.
-BELOW_WORKING = frozenset({"", "untested", "partially working", "faulty", "for parts/repair"})
+# As surveys.below_working: every condition but these, compared without regard to case.
+SAYS_WORKING = frozenset({"working", "restored"})
 # How an edit records a change of condition in the history, one change to a line
 # (forms._field_diffs): `condition: Faulty → Working`.
 CHANGED = "condition: "
@@ -84,6 +89,37 @@ def _changed_since(conn, tag, taken):
     )
 
 
+def _write_history(conn, tag, taken, was):
+    """Say so in the computer's history, as surveys._history would have on filing: on the
+    survey's own line where it is there, and on a line of its own, dated with the survey,
+    where it is not."""
+    said = (
+        f" Marked Working (it was {was})."
+        if was.casefold() not in ("", "untested")
+        else " Marked Working."
+    )
+    line = conn.execute(
+        sa.text(
+            "SELECT id, message FROM log_entry WHERE asset_id = :t AND kind = 'survey' "
+            "AND created_at = :w AND message LIKE 'Surveyed:%' ORDER BY id LIMIT 1"
+        ),
+        {"t": tag, "w": taken},
+    ).first()
+    if line is not None:
+        conn.execute(
+            sa.text("UPDATE log_entry SET message = :m WHERE id = :i"),
+            {"m": (line[1] or "").rstrip() + said, "i": line[0]},
+        )
+        return
+    conn.execute(
+        sa.text(
+            "INSERT INTO log_entry (asset_id, created_at, kind, message) "
+            "VALUES (:t, :w, 'survey', :m)"
+        ),
+        {"t": tag, "w": taken, "m": "Surveyed: every test passed." + said},
+    )
+
+
 def upgrade():
     conn = op.get_bind()
     for tag, (result, sid, taken) in sorted(_newest(conn).items()):
@@ -96,7 +132,7 @@ def upgrade():
         if row is None or row[1]:
             continue
         was = row[0] or ""
-        if was.strip().casefold() not in BELOW_WORKING:
+        if was.strip().casefold() in SAYS_WORKING:
             continue
         if _changed_since(conn, tag, taken):
             log.info(
@@ -122,6 +158,7 @@ def upgrade():
             sa.text("UPDATE surveys SET filled = :f, differs = :d WHERE id = :s"),
             {"f": json.dumps(filled), "d": json.dumps(differs), "s": sid},
         )
+        _write_history(conn, tag, taken, was.strip())
         log.info("Marked %s Working, as every test passed in survey %s (was %r).", tag, sid, was)
 
 
