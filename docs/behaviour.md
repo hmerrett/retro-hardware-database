@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3692 behaviours, from 100 files.*
+*3703 behaviours, from 100 files.*
 
 
 ## A barcode takes the room the words leave
@@ -166,7 +166,7 @@ Regenerate with:
 
 ## A machine that reports itself
 
-*test_a_machine_that_reports_itself.py — 457 behaviours*
+*test_a_machine_that_reports_itself.py — 463 behaviours*
 
 
 **What it takes**
@@ -687,6 +687,16 @@ Regenerate with:
 - a failure on a counts against it and one of the controller does not
 - drive b is marked where the test wrote every track of it
 - a failed track on b is held against b alone
+- the floppy controller fitted in the machine goes by the floppy test  
+  An IBM PC's floppy card, fitted by hand, which the survey only asks about as a part still there.
+- the controllers history says what its condition was
+- a working controller whose floppy test failed is pointed out
+- not where another part in the machine lists one  
+  The survey cannot tell which controller answered at 3F0h.
+- nor where the card the ports were given as lists one  
+  The floppy test is that card's, as it has been (ADR-0061).
+- one kept somewhere else is not  
+  Only what is fitted in the machine the survey was filed against.
 - a memory card is marked where all the memory passed
 - not where either memory test did not pass
 - nor where the memory above 1 mib was not all tested
@@ -4101,7 +4111,7 @@ Regenerate with:
 
 ## Migrations
 
-*test_migrations.py — 51 behaviours*
+*test_migrations.py — 56 behaviours*
 
 - upgrade head on empty database  
   A fresh database migrates cleanly to head.
@@ -4188,6 +4198,14 @@ Regenerate with:
 - 0057 keeps what every survey already taken said of what it tested  
   By ADR-0062's rule: each part a survey's own tests passed or failed, by ADR-0061's rules, and the computer it was filed against where every test passed or one failed.
 - 0057 can be downgraded and upgraded again
+- 0058 keeps what the floppy test said of the machines controller  
+  By ADR-0063's rule, from the surveys already taken: the one part fitted in the machine whose ports list a floppy controller, where no finding gave the test to a part, which the survey only asked about as a part still there.
+- 0058 leaves a machine whose controller is not one card  
+  The survey cannot tell which controller answered, and a motherboard goes by its own tests (ADR-0055).
+- 0058 leaves a survey that gave the test to the card with the ports  
+  The floppy test was that card's (ADR-0061), wherever it is kept.
+- 0058 passes over a survey taken before the controller was fitted
+- 0058 can be downgraded and upgraded again
 
 
 ## Model pages
