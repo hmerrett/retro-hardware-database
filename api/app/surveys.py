@@ -1645,6 +1645,9 @@ class Filing:
     # "Verified." or "No longer verified.", where the survey changed that of the thing it
     # is filed against, for the end of its line (ADR-0055).
     verified: str = ""
+    # The condition somebody chose that the survey raised to Working on the computer it
+    # is filed against (`Faulty`), for its line to say, so that it is not lost (ADR-0065).
+    was: str = ""
 
 
 def _clock(keys: Mapping[str, str]) -> str:
@@ -1820,10 +1823,19 @@ def _apply(
     board = subject if isinstance(subject, Part) else _board_of(db, tree.load(db), machine)
     _fill(db, s, keys, found, subject, board, texts, done)
     _fill_parts(db, s, keys, found, texts, done)
-    _condition(keys, subject, done)
+    recorded = (subject.condition or "").strip()
     tested = _tested_board(db, found, subject, board, machine)
     done.verified = _point_board_tests(db, s, tested, keys, done, own_line=True)
     _point_part_tests(db, s, keys, found, done, subject)
+    # After the verdicts are kept, since only the newest survey to decide about the
+    # computer marks it (ADR-0065).
+    _condition(db, s, keys, subject, done)
+    if (
+        isinstance(subject, Computer)
+        and "condition" in done.filled
+        and recorded.casefold() not in ("", "untested")
+    ):
+        done.was = recorded
     _keep_roms(db, s, keys, found, roms, subject, board, texts)
     s.missing = json.dumps(_missing(db, t, machine, found))
     s.filled = json.dumps(done.filled)
@@ -2723,13 +2735,35 @@ def machine_tests(keys: Mapping[str, str]) -> str:
     return "FAIL" if failed else ""
 
 
-def _condition(keys: Mapping[str, str], subject: Computer | Part, done: Filing) -> None:
+def _condition(
+    db: Session, s: Survey, keys: Mapping[str, str], subject: Computer | Part, done: Filing
+) -> None:
+    """Working from a full pass (MANUAL §23, "Working, from the tests").
+
+    A computer is raised from any condition below Working (BELOW_WORKING), a chosen one
+    too, as a verified board and a part whose own tests passed are (ADR-0065). Only by
+    the newest survey that decided about it, as ADR-0062 orders them, so one filed late
+    marks nothing; and by every such survey, so a Faulty written since the last one
+    stands until the next. Its verdict must already be kept.
+
+    A board surveyed on its own keeps ADR-0043's rule: a full pass fills a blank or
+    Untested condition, and a Faulty one is pointed out unless its board tests verify it
+    and mark it (ADR-0057), since `survey_verdicts` holds no board to order a pass by."""
     if not full_pass(keys):
         return
-    recorded = subject.condition or ""
+    recorded = (subject.condition or "").strip()
+    if isinstance(subject, Computer):
+        newest = _newest_verdicts(db, [subject.asset_id]).get(subject.asset_id.upper())
+        if newest is None or newest[2] != s.id or recorded.casefold() not in BELOW_WORKING:
+            return
+        subject.condition = "Working"
+        if "condition" not in done.filled:
+            done.filled.append("condition")
+        return
     if recorded in ("", "Untested"):
         subject.condition = "Working"
-        done.filled.append("condition")
+        if "condition" not in done.filled:
+            done.filled.append("condition")
     elif recorded == "Faulty":
         done.differs.append(
             {"field": "condition", "recorded": recorded, "found": "every test passed"}
@@ -2982,9 +3016,11 @@ def marked(db: Session, tags: Iterable[str] | None = None) -> set[str]:
     return shown
 
 
-# The conditions a survey that verifies a board raises to Working (ADR-0057): blank, and
-# each that says less than Working does. Restored says more, and a word outside the list
-# was typed by somebody before there was a list, so nothing here ranks it.
+# The conditions a survey that verifies a board raises to Working (ADR-0057), and so does
+# one whose own tests of a part passed (ADR-0061) or whose every test passed on a
+# computer (ADR-0065): blank, and each that says less than Working does. Restored says
+# more, and a word outside the list was typed by somebody before there was a list, so
+# nothing here ranks it.
 BELOW_WORKING = frozenset({"", "untested", "partially working", "faulty", "for parts/repair"})
 
 
@@ -3571,7 +3607,7 @@ def _history(db: Session, s: Survey, keys: Mapping[str, str], done: Filing) -> N
         line += f" {filled}"
     line += "".join(f" {_corrected(c)}" for c in done.corrected)
     if "condition" in done.filled:
-        line += " Marked Working."
+        line += f" Marked Working (it was {done.was})." if done.was else " Marked Working."
     if marked:
         line += f" {marked}"
     if done.verified:

@@ -798,7 +798,7 @@ Field by field:
 | **TopBench score** | The DOS benchmark's score for *this* machine. Only shown while the machine is not a catalogue model — there is no TopBench for a Spectrum. A [survey](#part-of-the-machine) that ran TopBench writes its score here, over any score already recorded. See [about TopBench](#about-topbench). |
 | **Memory** | Three inputs; see [section 7](#7-memory). |
 | **Drives** | A table of rows; see [section 8](#8-drives). |
-| **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working**, because a test that was run is not a guess, and so does one that [verifies a motherboard](#verified-from-the-boards-tests), on the board, over anything but **Restored**. One whose [own test of a part passed](#a-part-its-own-test-shows-working) (the video card, the network card, the card with the ports, a floppy drive, a memory card) writes **Working** on that part, over anything but **Restored**, as on a verified board. |
+| **Condition** | Working, Untested, Partially working, Faulty, For parts/repair, Restored. Blank by default — "not recorded" is a real answer and should not be guessed as "Working". A [survey](#working-from-the-tests) whose every test passed writes **Working** on the computer, over anything but **Restored**, because a test that was run is not a guess, and so does one that [verifies a motherboard](#verified-from-the-boards-tests), on the board. One whose [own test of a part passed](#a-part-its-own-test-shows-working) (the video card, the network card, the card with the ports, a floppy drive, a memory card) writes **Working** on that part, over anything but **Restored**, as on a verified board. |
 | **Source** | Where or how you got it. |
 | **Acquired date** | |
 | **Location** | The location the machine is kept in — a shelf, a box, a room. Chosen from your locations, or a new one named here. See [where it is kept](#where-it-is-kept). |
@@ -4908,10 +4908,29 @@ be guessed as **Working** ([adding a computer](#5-adding-a-computer)). A survey
 is not a guess. It is the tests, run, and its line in the history says how they
 went.
 
-So a survey whose every test passed marks the machine **Working**, when its
-condition was blank or **Untested**. A test that does not apply to the machine
-(a clock on an XT, a second interrupt controller on a PC) does not count against
-it. One that was skipped does, because a skipped test has not been run.
+So a survey whose every test passed marks the machine **Working**, over any
+condition below that: blank, **Untested**, **Partially working**, **Faulty** and
+**For parts/repair**. A machine recorded as **Faulty**, repaired, and surveyed, is
+**Working** without anybody saying so twice. **Restored** says more than **Working**
+does, and is left as it is, and so is a condition outside that list. A test that
+does not apply to the machine (a clock on an XT, a second interrupt controller on a
+PC) does not count against it. One that was skipped does, because a skipped test
+has not been run.
+
+- **Every survey that passes every test does it**, not only the first: a machine
+  that somebody has marked **Faulty** since its last survey is marked **Working**
+  again by the next one that passes every test. Until then, what they wrote stands.
+- **The newest survey decides**, by when it was taken. A survey filed late, older
+  than one in which a test failed, marks nothing.
+- **A failed test** goes in the history and is marked on the Surveys page. A
+  failure says where to look rather than what the machine is, so a survey never
+  writes **Faulty**, and never takes **Working** away.
+- **The history says so**: `Marked Working.` in the survey's line on the machine, and
+  where the condition it raised was one somebody chose, what that was: `Marked Working
+  (it was Faulty).` ([in the history](#in-the-history)). That holds for a machine whose
+  board is part of its own record that its board tests raise, too.
+- **Deleting a survey** leaves the condition, as it leaves everything else it
+  filled in.
 
 A soak (the tests over and over until somebody stops them) counts the same, and
 its line in the history says how long it ran.
@@ -4919,22 +4938,20 @@ its line in the history says how long it ran.
 **A computer whose every test passed is verified**, whatever its condition. It has
 the [blue check](#the-blue-check) until a newer survey of it fails a test, and the
 next survey that passes every test gives it back. A survey with a test skipped and
-none failed changes nothing either way, and nor does one stopped part way. A
-motherboard surveyed on its own goes by its own tests instead ([below](#verified-from-the-boards-tests)),
-which ask more of its memory.
+none failed changes nothing either way, and nor does one stopped part way.
 
 A TopBench score is a measurement, not a test, and counts neither for nor against
 **Working**. A machine scoring half what it should is telling you something ([about
 TopBench](#about-topbench)), but not that a test failed.
 
-Otherwise the condition is left alone:
+A motherboard surveyed on its own goes by its own tests instead ([below](#verified-from-the-boards-tests)),
+which ask more of its memory. Every test passing marks a blank or **Untested** board
+**Working**, but only its own tests passing raise it from **Faulty**, and a **Faulty**
+board that passes every test without them is pointed out on the survey's page.
 
-- **A failed test** goes in the history and is marked on the Surveys page. A
-  failure says where to look rather than what the machine is, so a survey never
-  writes **Faulty**.
-- **A condition somebody chose** (**Partially working**, **Faulty**, **For
-  parts/repair**, **Restored**) is never changed. A machine recorded as
-  **Faulty** that passes every test is pointed out on the survey's page instead.
+Machines whose newest survey had already passed every test were marked the same way
+as the register was upgraded, without a line in their histories, unless somebody had
+changed the condition since that survey.
 
 Only the machine's condition changes, and the parts in it keep theirs, except
 where a test is of one part and the survey knows which part that is. The
@@ -5021,7 +5038,8 @@ verified, is **Working** without anybody saying so twice. **Restored** says more
 - **It is the board's alone**, or the machine's where its board is part of its own
   record (an IBM 5150). The computer a verified board is fitted in keeps its own
   rule ([working, from the tests](#working-from-the-tests)), because a machine whose
-  floppy drive failed is not working because its board is.
+  floppy drive failed is not working because its board is. A machine whose board is
+  part of its own record is marked by either rule.
 - **Giving a survey's motherboard later**, on the survey's page, marks the board given
   where the survey verifies it, as answering at the machine would have.
 - **Nothing takes it back.** A later survey that fails the board takes **Verified**
@@ -5278,6 +5296,7 @@ when it was taken (by the agent's clock, since a machine's own is often wrong):
 - `Surveyed: every test passed. Verified.`
 - `Surveyed: 1 of 17 tests failed (floppy). Marked Working. Verified.`
 - `Surveyed: every test passed. Marked Working. Marked RH-K7Q2 Working too.`
+- `Surveyed: every test passed. Marked Working (it was Faulty).`
 - `Surveyed: 1 of 17 tests failed (floppy). Marked RH-K7Q2 and RH-0QX4 Working.`
 
 **Verified** at the end of a line means the survey verified what it was filed against

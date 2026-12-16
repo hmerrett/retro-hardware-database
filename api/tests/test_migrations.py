@@ -1965,3 +1965,132 @@ def test_0058_can_be_downgraded_and_upgraded_again(scratch_db_url):
     with engine.begin() as conn:
         assert _verdicts_kept(conn) == [("2026-11-01 09:00:00", "RH-FDC1", "PASS")]
     engine.dispose()
+
+
+# --- 0059: a computer whose every test passed is marked Working -------------------------
+
+# The revision the surveys are taken at: before 0057, so that 0057 keeps their verdicts
+# from their keys, as it did on the register it ran on, and 0059 reads them.
+BEFORE_COMPUTERS_WORKING = BEFORE_CHECKS
+# One test failed.
+ONE_FAILED = ALL_PASSED | {"RESULT": "FAIL", "TEST_RAM": "FAIL"}
+# What filing a survey of a Faulty computer that passed every test kept, before ADR-0065.
+FAULTY_DIFFERS = [{"field": "condition", "recorded": "Faulty", "found": "every test passed"}]
+
+
+def _computer_surveyed(scratch_db_url, surveys, condition="Faulty"):
+    """A register with a machine, RH-MACH, of this condition, and these surveys of it, as
+    (when it was taken, keys), each with a `condition` difference, as a full pass of a
+    Faulty computer kept one; their ids, in the same order."""
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [],
+        [(taken, keys, []) for taken, keys in surveys],
+        revision=BEFORE_COMPUTERS_WORKING,
+    )
+    _mark(engine, RH_MACH=condition)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE surveys SET differs = :d"), {"d": json.dumps(FAULTY_DIFFERS)})
+        ids = [sid for (sid,) in conn.execute(text("SELECT id FROM surveys ORDER BY taken"))]
+    return engine, ids
+
+
+def _kept(conn, sid):
+    """What a survey keeps as filled in and as differing."""
+    filled, differs = conn.execute(
+        text("SELECT filled, differs FROM surveys WHERE id = :s"), {"s": sid}
+    ).one()
+    return json.loads(filled), json.loads(differs)
+
+
+def test_0059_marks_a_computer_whose_newest_survey_passed_every_test_working(scratch_db_url):
+    """RH-ZN79's case, by ADR-0065's rule: Faulty, written by hand, and the newest survey
+    of it passed every test. That survey keeps the condition as filled in and no longer
+    points it out, and nothing is written in the history."""
+    engine, (failed, passed) = _computer_surveyed(
+        scratch_db_url, [("2026-12-16 19:41:14", ONE_FAILED), ("2026-12-16 21:35:22", ALL_PASSED)]
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-MACH"] == "Working"
+        assert _kept(conn, passed) == (["condition"], [])
+        # An older survey is left as it was filed.
+        assert _kept(conn, failed) == ([], FAULTY_DIFFERS)
+        assert conn.execute(text("SELECT COUNT(*) FROM log_entry")).scalar() == 0
+    engine.dispose()
+
+
+def test_0059_leaves_a_computer_whose_newest_survey_failed_a_test(scratch_db_url):
+    """An older pass is not the newest survey to decide, and a failure never writes
+    Faulty or takes Working away."""
+    engine, _ = _computer_surveyed(
+        scratch_db_url, [("2026-12-16 15:42:38", ALL_PASSED), ("2026-12-16 19:41:14", ONE_FAILED)]
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-MACH"] == "Faulty"
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("was", "now"),
+    [
+        ("", "Working"),
+        ("Untested", "Working"),
+        ("Partially working", "Working"),
+        ("Faulty", "Working"),
+        ("For parts/repair", "Working"),
+        ("Restored", "Restored"),
+        ("Working", "Working"),
+        ("Mint", "Mint"),
+    ],
+)
+def test_0059_raises_what_is_below_working_and_leaves_the_rest(scratch_db_url, was, now):
+    engine, _ = _computer_surveyed(scratch_db_url, [("2026-12-16 21:35:22", ALL_PASSED)], was)
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-MACH"] == now
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("changed", "now"), [("2026-12-16 21:00:00", "Working"), ("2026-12-16 22:00:00", "Faulty")]
+)
+def test_0059_leaves_a_condition_changed_since_the_survey(scratch_db_url, changed, now):
+    """Changed by hand after the survey, it is the owner's latest word, which a survey
+    filed then would have left standing. Changed before, the survey overrules it."""
+    engine, _ = _computer_surveyed(scratch_db_url, [("2026-12-16 21:35:22", ALL_PASSED)])
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO log_entry (asset_id, created_at, kind, message) "
+                "VALUES ('RH-MACH', :w, 'change', :m)"
+            ),
+            {"w": changed, "m": "source: a shop → a friend\ncondition: Working → Faulty"},
+        )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-MACH"] == now
+    engine.dispose()
+
+
+def test_0059_leaves_a_computer_disposed_of(scratch_db_url):
+    engine, _ = _computer_surveyed(scratch_db_url, [("2026-12-16 21:35:22", ALL_PASSED)])
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE computers SET disposed = 1"))
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-MACH"] == "Faulty"
+    engine.dispose()
+
+
+def test_0059_can_be_downgraded_and_upgraded_again(scratch_db_url):
+    """Down, the conditions it raised are left: what they were is kept nowhere."""
+    engine, _ = _computer_surveyed(scratch_db_url, [("2026-12-16 21:35:22", ALL_PASSED)])
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    down = _alembic(scratch_db_url, "downgrade", "0058_floppy_controller")
+    assert down.returncode == 0, f"downgrade from 0059 failed:\n{down.stderr}"
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _conditions(conn)["RH-MACH"] == "Working"
+    engine.dispose()

@@ -27,6 +27,20 @@ older register kept are left as they are until `python -m app.rommerge --write` 
 them (DEPLOY.md, "Copies of a ROM read again"); it reports first, and `--undo`
 puts back what it folded.
 
+**A computer whose every test passed is marked Working, whatever it was.** A survey
+used to mark a computer Working only where its condition was blank or Untested, and
+pointed out a Faulty one on the survey's page instead, so a machine repaired and
+surveyed clean still read Faulty. It is now raised over any condition below Working
+(Partially working, Faulty and For parts/repair too), as a verified board and a part
+whose own test passed already are. Restored is left. The newest survey decides, so one
+filed late marks nothing a newer one failed, and every survey that passes every test
+raises it again, so a Faulty written by hand stands until the next. A failure still
+never writes Faulty. The machine's history says what a chosen condition was (`Marked
+Working (it was Faulty).`). A motherboard surveyed on its own still needs its own tests
+to leave Faulty. Machines whose newest survey had already passed every test are marked
+the same way as the app starts, without a line in any history, unless their condition
+was changed by hand since (ADR-0065).
+
 **A floppy controller card is marked by the floppy test.** A card that is only a
 floppy controller, as an IBM PC's or an XT's is, was never given the floppy test, so a
 survey that passed it left the card as it was, with no check. The test now goes to the

@@ -2749,10 +2749,18 @@ class TestBenchCards:
 # --- working, from the tests ---------------------------------------------------------
 
 PASSED = {"RESULT": "PASS", "TESTS": "3", "TEST_CPU": "PASS", "TEST_RAM": "PASS"}
+# One of them failed.
+ONE_FAILED = {"RESULT": "FAIL", "TEST_RAM": "FAIL"}
 
 
 class TestWorkingFromTheTests:
-    @pytest.mark.parametrize("condition", ["", "Untested"])
+    """A survey whose every test passed marks the computer it was filed against Working,
+    over any condition below that (MANUAL §23, "Working, from the tests"; ADR-0043,
+    ADR-0065)."""
+
+    @pytest.mark.parametrize(
+        "condition", ["", "Untested", "Partially working", "Faulty", "For parts/repair"]
+    )
     def test_a_survey_whose_every_test_passed_marks_the_machine_working(
         self, client, computer, condition
     ):
@@ -2804,7 +2812,7 @@ class TestWorkingFromTheTests:
     def test_a_failed_test_never_writes_faulty(self, client, computer, condition):
         """A failure says where to look rather than what the machine is."""
         machine = computer(condition=condition)
-        survey(client, TAG=machine["asset_id"], **PASSED | {"RESULT": "FAIL", "TEST_RAM": "FAIL"})
+        survey(client, TAG=machine["asset_id"], **PASSED | ONE_FAILED)
         assert get(client, "computers", machine["asset_id"])["condition"] == condition
 
     def test_a_run_that_was_stopped_part_way_marks_nothing(self, client, computer):
@@ -2812,22 +2820,127 @@ class TestWorkingFromTheTests:
         survey(client, TAG=machine["asset_id"], **PASSED | {"RESULT": "ABORTED"})
         assert get(client, "computers", machine["asset_id"])["condition"] == ""
 
-    @pytest.mark.parametrize(
-        "condition", ["Partially working", "Faulty", "For parts/repair", "Restored"]
-    )
-    def test_a_condition_somebody_chose_is_never_changed(self, client, computer, condition):
-        machine = computer(condition=condition)
-        survey(client, TAG=machine["asset_id"], **PASSED)
-        assert get(client, "computers", machine["asset_id"])["condition"] == condition
+    @pytest.mark.parametrize("kept", ["Restored", "Working", "Mint"])
+    def test_restored_working_and_a_word_outside_the_list_are_left(self, client, computer, kept):
+        """Restored says more than Working does; a word typed before the list existed is
+        somebody's, and nothing ranks it."""
+        machine = computer(condition=kept)["asset_id"]
+        survey(client, TAG=machine, **PASSED)
+        assert condition(client, machine, "computers") == kept
+
+    def test_every_survey_that_passes_every_test_does_it(self, client, computer):
+        """Not only the first: somebody may have written Faulty on it in between, and
+        what they wrote stands until the next survey that passes every test."""
+        machine = computer()["asset_id"]
+        survey(client, TAG=machine, taken="2026-11-01T09:30:00", **PASSED)
+        mark(client, machine, "Faulty", "computers")
+        assert condition(client, machine, "computers") == "Faulty"
+        survey(client, TAG=machine, taken="2026-11-02T09:30:00", **PASSED)
+        assert condition(client, machine, "computers") == "Working"
+
+    def test_a_survey_filed_late_marks_nothing(self, client, computer):
+        """Older than a survey in which a test failed, it is not the newest to decide."""
+        machine = computer(condition="Faulty")["asset_id"]
+        late = survey(client, taken="2026-11-01T09:30:00", **PASSED)
+        assert late["machine"] is None
+        survey(client, TAG=machine, taken="2026-11-02T09:30:00", **PASSED | ONE_FAILED)
+        file_it(client, late, machine)
+        assert condition(client, machine, "computers") == "Faulty"
+
+    def test_one_filed_late_after_a_newer_pass_marks_nothing_either(self, client, computer):
+        """The newer pass decided, and somebody has written Faulty since."""
+        machine = computer()["asset_id"]
+        late = survey(client, taken="2026-11-01T09:30:00", **PASSED)
+        survey(client, TAG=machine, taken="2026-11-02T09:30:00", **PASSED)
+        mark(client, machine, "Faulty", "computers")
+        file_it(client, late, machine)
+        assert condition(client, machine, "computers") == "Faulty"
 
     def test_a_failure_never_takes_working_away(self, client, computer):
         machine = computer(condition="Working")
-        survey(client, TAG=machine["asset_id"], **PASSED | {"RESULT": "FAIL", "TEST_RAM": "FAIL"})
+        survey(client, TAG=machine["asset_id"], **PASSED | ONE_FAILED)
         assert get(client, "computers", machine["asset_id"])["condition"] == "Working"
 
-    def test_a_faulty_machine_that_passes_every_test_is_pointed_out(self, client, computer):
+    def test_a_faulty_machine_it_marks_is_not_pointed_out(self, client, computer):
+        """It is no longer a difference: the condition has been changed."""
         machine = computer(condition="Faulty")
         made = survey(client, TAG=machine["asset_id"], **PASSED)
+        assert not [d for d in made["differs"] if d["field"] == "condition"]
+        assert "condition" in made["filled"]
+
+    @pytest.mark.parametrize(
+        ("was", "said"),
+        [
+            ("", "Marked Working."),
+            ("Untested", "Marked Working."),
+            ("Faulty", "Marked Working (it was Faulty)."),
+            ("For parts/repair", "Marked Working (it was For parts/repair)."),
+        ],
+    )
+    def test_the_history_says_what_a_condition_somebody_chose_was(
+        self, client, computer, was, said
+    ):
+        """So that what it said is not lost, as a part's line keeps it (ADR-0061)."""
+        machine = computer(condition=was)["asset_id"]
+        survey(client, TAG=machine, **PASSED)
+        (line,) = lines(client, machine, "survey")
+        assert line["message"] == f"Surveyed: every test passed. {said}"
+
+    def test_deleting_the_survey_leaves_the_condition(self, client, computer):
+        machine = computer(condition="Faulty")["asset_id"]
+        made = survey(client, TAG=machine, **PASSED)
+        r = client.post(f"/surveys/{made['id']}/delete", follow_redirects=False)
+        assert r.status_code == 303
+        assert condition(client, machine, "computers") == "Working"
+
+    def test_a_faulty_5150_whose_floppy_controller_was_repaired_reads_working(
+        self, client, computer, part
+    ):
+        """RH-ZN79: an IBM 5150 written Faulty by hand, its board and its floppy
+        controller cards of their own, surveyed after the controller's repair, every
+        test passed. A newer survey with a test failed leaves it Working, and an older
+        pass filed after that failure raises nothing."""
+        machine = computer(machine={"model_key": "ibm-5150"}, condition="Faulty")["asset_id"]
+        board(part, computer_id=machine, condition="Working")
+        controller = part(
+            type="io", specs="Ports: 2× Floppy", computer_id=machine, condition="Faulty"
+        )["asset_id"]
+        floppy = {"TEST_FDC": "PASS", "DETAIL_FDC": "40 cyl x 2 sides, write ok, 300.1 rpm"}
+        made = survey(client, TAG=machine, taken="2026-12-16T21:35:22", **BOARD_PASSED | floppy)
+        assert condition(client, machine, "computers") == "Working"
+        assert condition(client, controller) == "Working"
+        assert not [d for d in made["differs"] if d["field"] == "condition"]
+        (line,) = lines(client, machine, "survey")
+        assert line["message"] == (
+            f"Surveyed: every test passed. Filled in CPU. Marked Working (it was Faulty). "
+            f"Marked {controller} Working too."
+        )
+        mark(client, machine, "Faulty", "computers")
+        late = survey(client, taken="2026-12-17T09:00:00", **BOARD_PASSED)
+        survey(client, TAG=machine, taken="2026-12-18T09:00:00", **FLOPPY_FAILED)
+        file_it(client, late, machine)
+        assert condition(client, machine, "computers") == "Faulty"
+
+    def test_a_machine_whose_board_is_part_of_its_record_says_so_once(self, client, computer):
+        """Its board tests and every test passing both raise it (ADR-0057, ADR-0065)."""
+        machine = computer(machine={"model_key": "ibm-5150"}, condition="Faulty")["asset_id"]
+        survey(client, TAG=machine, BIOSDATE="10/27/82", **BOARD_PASSED)
+        assert condition(client, machine, "computers") == "Working"
+        (line,) = lines(client, machine, "survey")
+        assert line["message"] == (
+            "Surveyed: every test passed. Filled in CPU and BIOS. "
+            "Marked Working (it was Faulty). Verified."
+        )
+
+    def test_a_board_surveyed_on_its_own_needs_its_own_tests_to_leave_faulty(self, client, part):
+        """Every test passing marks a blank or Untested board Working, as before; from
+        Faulty only its board tests raise it (ADR-0057), and without them it is pointed
+        out."""
+        blank, faulty = board(part), board(part, condition="Faulty")
+        survey(client, TAG=blank, **PASSED)
+        made = survey(client, TAG=faulty, **PASSED)
+        assert condition(client, blank) == "Working"
+        assert condition(client, faulty) == "Faulty"
         assert [d for d in made["differs"] if d["field"] == "condition"]
 
     def test_the_parts_in_the_machine_keep_their_condition(self, client, computer, part):
@@ -3510,8 +3623,7 @@ class TestAVerifiedBoardIsWorking:
         ]
 
     def test_a_faulty_board_it_verifies_is_not_pointed_out(self, client, part):
-        """It is no longer a difference: the condition has been changed. A computer
-        recorded Faulty that passes every test still is."""
+        """It is no longer a difference: the condition has been changed."""
         tag = board(part, condition="Faulty")
         made = survey(client, TAG=tag, **BOARD_PASSED)
         assert not [d for d in made["differs"] if d["field"] == "condition"]
