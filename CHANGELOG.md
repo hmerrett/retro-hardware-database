@@ -16,6 +16,17 @@ need a hand is written under the release that needs it.
 
 ## Unreleased
 
+**A ROM a survey sends again is the file already kept.** A copy of a BIOS holds more
+than the ROM: what the bus floated where nothing is fitted below it, and what a BIOS
+run from shadow RAM wrote into its own copy as it started. Those change from one start
+to the next, so each re-survey kept another file of the same BIOS. Now a copy that
+differs from a kept ROM only there is that ROM read again: the survey names the file,
+says how many bytes its copy differs in, and hands over the copy as it was read. A ROM
+burnt again, whose checksum was put right, is still a file of its own. The copies an
+older register kept are left as they are until `python -m app.rommerge --write` folds
+them (DEPLOY.md, "Copies of a ROM read again"); it reports first, and `--undo`
+puts back what it folded.
+
 **A floppy controller card is marked by the floppy test.** A card that is only a
 floppy controller, as an IBM PC's or an XT's is, was never given the floppy test, so a
 survey that passed it left the card as it was, with no check. The test now goes to the

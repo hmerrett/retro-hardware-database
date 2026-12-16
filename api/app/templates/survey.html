@@ -138,6 +138,7 @@
 {% for rom in roms %}
   <details><summary>{{ rom.segment }}, {{ rom.size }} bytes</summary>
     {% if rom.file %}<p><a href="/files/{{ rom.file }}">The file</a></p>{% endif %}
+    {% if rom.file and rom.differs %}<p class="muted">The same ROM as the file, read again. This copy differs from it in {{ rom.differs }} byte{{ '' if rom.differs == 1 else 's' }} outside the ROM (what the bus floated where nothing is fitted, or what the BIOS wrote into its own copy). <a href="/surveys/{{ s.id }}/roms/{{ loop.index }}">This copy as it was read</a></p>{% endif %}
     {% if rom.text %}<pre class="textfile">{{ rom.text | join('\n') }}</pre>{% else %}<p class="muted">No text in it.</p>{% endif %}
   </details>
 {% endfor %}

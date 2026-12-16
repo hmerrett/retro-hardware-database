@@ -5182,7 +5182,18 @@ starts. On an XT that is F000. A later board's BIOS is bigger, and starts lower
 
 - **The same ROM is one file.** One read again, from this machine or from
   another of the same model, is the file already kept, linked to one more
-  thing.
+  thing. A copy of a ROM holds more than the ROM, so a copy that differs from
+  a kept one only in bytes that are not ROM is that ROM read again: what the
+  bus floated where nothing is fitted below the BIOS (a 5150's empty sockets),
+  and what a BIOS run from shadow RAM wrote into its own copy as it started (a
+  few hundred bytes at most).
+- **A ROM burnt again is a file of its own**: a disk table patched and its
+  checksum put right, or another revision of the chip. A ROM as it was burnt
+  sums to zero and a copy something has written into does not, which is how the
+  two are told apart.
+- **A copy read again is not lost.** The survey's page says, beside the ROM,
+  that it is the file read again and how many bytes its copy differs in, and
+  **This copy as it was read** hands over that survey's copy byte for byte.
 - **They start private**, whatever **New files are public** says. A BIOS is
   somebody's copyright, and publishing one should be a decision.
 - **The text in each ROM is on the survey's page**: copyright lines, version
