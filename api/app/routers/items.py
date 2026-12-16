@@ -55,8 +55,8 @@ class Line(TypedDict):
     name: str
     kind: str
     disposed: bool
-    # A motherboard a survey has verified, a machine whose board is part of its own
-    # record, or a computer with a verified motherboard fitted in it (ADR-0056).
+    # Whatever a survey has verified (a board, a part, a computer), or a computer with
+    # a verified motherboard fitted in it (ADR-0056, ADR-0062).
     verified: bool
 
 

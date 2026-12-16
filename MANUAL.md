@@ -142,9 +142,9 @@ Under the pages is **Every item**, which opens the whole collection as one list
 The table is for running an eye down a long list. It holds the same items in the
 same order as the cards, and the category, the sort and the disposed box work the
 same way; the sort stays in the toolbar rather than on the table's headings. The
-tag and the name lead to the item's page, and a disposed item says so in its row. A
-[verified](#verified-from-the-boards-tests) motherboard, and a computer whose
-motherboard is verified, has a blue check by its name, in the table and on its card.
+tag and the name lead to the item's page, and a disposed item says so in its row.
+Whatever a survey's tests have shown working (a motherboard, a computer, a card or a
+drive) has a [blue check](#the-blue-check) by its name, in the table and on its card.
 **Where it is** is shown to whoever is shown a location on an item's page — you
 always, a visitor only for a thing whose [**Visible**](#where-it-is-kept) tick is
 on — and a part fitted in a machine shows where the machine is kept, and says
@@ -169,9 +169,8 @@ it to sees the same shuffle.
 **Every item** (`/items`) lists every computer and every part in the register on
 one page, in alphabetical order of name. Each line is the item's tag, its name and
 what kind of thing it is, and the tag and the name both lead to the item's page. A
-disposed item is listed and says so, as it does on a model's page, and a
-[verified](#verified-from-the-boards-tests) motherboard, or a computer whose
-motherboard is verified, has a blue check by its name.
+disposed item is listed and says so, as it does on a model's page, and whatever a
+survey's tests have shown working has a [blue check](#the-blue-check) by its name.
 
 There are no photographs and no pages to turn, so the browser's own find (Ctrl-F,
 or Find in Page on a phone) looks through the whole collection at once. It is the
@@ -604,8 +603,8 @@ logged in, **Edit** and **Duplicate**. On a phone the row wraps, the way back fi
 
 Under it is the item's name on a line of its own, with its asset tag straight under
 it, so the two stay together at every width — the tag is what you check a scanned
-label against. A [verified](#verified-from-the-boards-tests) motherboard, or a
-computer whose motherboard is verified, has a blue check beside its name. Then a
+label against. Whatever a survey's tests have shown working has a [blue
+check](#the-blue-check) beside its name. Then a
 banner if it has been disposed of or is being built, and the
 summary — the prose description, if one is written, or else the model's paragraph
 in muted ink ([Section 6](#a-models-own-page)). It runs as wide as the **Details**
@@ -621,9 +620,9 @@ across the top.
 
 Down the main column:
 
-- **Details** — the record's own fields, and on a motherboard a survey has
-  [verified](#verified-from-the-boards-tests), when and with what (on a computer
-  whose motherboard is verified, which board as well).
+- **Details** — the record's own fields, and on anything with the [blue
+  check](#the-blue-check), when a survey verified it and with what (on a computer
+  showing its motherboard's check, which board as well).
 - **Machine** — for a machine or a board filed against the catalogue: its model,
   which leads to [the model's own page](#a-models-own-page), then its board issue,
   style and region, and a card per chip socket. ([Section 6](#6-machines-the-catalogue-names).)
@@ -635,7 +634,8 @@ Down the main column:
   logged in, offers **Fit in** with a list of machines. Fitting a spare takes it
   out of the location it was kept in, because it is in the machine now.
 - **Motherboard** and **Parts** — everything fitted in this machine, each as a
-  card showing its tag, kind, name (with a blue check on a verified motherboard) and
+  card showing its tag, kind, name (with the [blue check](#the-blue-check) on
+  anything a survey has shown working) and
   specs, with a bin button at the right of
   each when logged in: **Take out**, which makes the part a spare and deletes
   nothing. What is mounted on a card is listed under that card, so a drive on
@@ -4916,6 +4916,13 @@ it. One that was skipped does, because a skipped test has not been run.
 A soak (the tests over and over until somebody stops them) counts the same, and
 its line in the history says how long it ran.
 
+**A computer whose every test passed is verified**, whatever its condition. It has
+the [blue check](#the-blue-check) until a newer survey of it fails a test, and the
+next survey that passes every test gives it back. A survey with a test skipped and
+none failed changes nothing either way, and nor does one stopped part way. A
+motherboard surveyed on its own goes by its own tests instead ([below](#verified-from-the-boards-tests)),
+which ask more of its memory.
+
 A TopBench score is a measurement, not a test, and counts neither for nor against
 **Working**. A machine scoring half what it should is telling you something ([about
 TopBench](#about-topbench)), but not that a test failed.
@@ -4993,16 +5000,13 @@ taken, so one filed late does not outvote a newer one. **Verified** is read from
 surveys themselves, so deleting a survey takes away what it said, and changing a
 survey's answer for its motherboard moves what it said to the board given.
 
-A verified board has a blue check beside its name: by the title of its page, in the
-gallery (on its card and in the table), on **Every item**, in a machine's list of
-parts and on a catalogue model's page. So has a computer whose motherboard is
-verified. The check says Verified to a screen reader, and when the pointer rests on
-it. On the board's page, **Details** says when it was verified and with what
+A verified board has the [blue check](#the-blue-check), and so has a computer it is
+fitted in. On the board's page, **Details** says when it was verified and with what
 (`2026-11-25, with TINYDIAG 0.14.0`), and links to the survey for somebody signed in.
-On the computer's, it says which board too (`Its motherboard, RH-XQZ7: 2026-11-20,
-with TINYDIAG 0.14.0`). The board's history says when a survey verifies it, and when a
-survey takes that away ([in the history](#in-the-history)). The computer's says
-nothing of it: the check is the board's.
+On a computer showing its board's check, it says which board too (`Its motherboard,
+RH-XQZ7: 2026-11-20, with TINYDIAG 0.14.0`). The board's history says when a survey
+verifies it, and when a survey takes that away ([in the history](#in-the-history)).
+The computer's says nothing of the board's check, which is the board's.
 
 **A verified board is Working.** A survey that verifies a board marks it **Working**
 when its condition is below that: blank, **Untested**, **Partially working**,
@@ -5034,7 +5038,8 @@ was upgraded, without a line in their histories.
 Some of a survey's tests are of one part, and the survey knows which part that is:
 the one given for it at the machine, or on the survey's page. Where that part's own
 test passes, it is marked **Working** over any condition below that, as a [verified
-board](#verified-from-the-boards-tests) is.
+board](#verified-from-the-boards-tests) is. It has the [blue check](#the-blue-check)
+too, whatever its condition, until a newer survey fails that test.
 
 | The part | What shows it working |
 |---|---|
@@ -5079,24 +5084,73 @@ board](#verified-from-the-boards-tests) is.
 - **The newest survey decides**, by when it was taken. A survey filed late, older
   than one that failed the part, marks nothing.
 - **A failure never writes Faulty.** A later survey whose test of the part fails
-  leaves its condition as it is. Where the part is recorded as **Working** or
-  **Restored**, the survey's page points the failure out.
+  leaves its condition as it is, and takes its check away. Where the part is
+  recorded as **Working** or **Restored**, the survey's page points the failure out.
 - **Giving a part on the survey's page** (its tag, **New part** or **Add to
   bench**) marks it where its test passed, as answering at the machine would have.
+  Giving another part in its place moves the check to the part given.
 - **Deleting a survey** leaves the condition, as it leaves everything else it
-  filled in.
+  filled in, and takes away the check it gave.
 - **Every other part** (hard disks, CD drives, sound cards, cards known by their ROM
   or on the PCI bus, a monitor, and anything but memory given at the machine) has no
-  test of its own in a survey, and is never marked.
+  test of its own in a survey. It is never marked, and never has the check.
 
 The part's history says so, dated with the survey: `Marked Working in a survey of
 RH-F792: its video memory test passed.`, or `Marked Working in a survey of RH-F792:
 the survey came through it.` for a network card. Where it raised a condition somebody
 chose, the line ends with what that was: `It was Faulty.` The machine's line names the
 parts it marked (`Marked RH-K7Q2 Working.`), and so does the receipt at the machine.
+A part already **Working** or **Restored** is not marked, so where the survey gives it
+the check its line says that instead: `Verified in a survey of RH-F792: its video
+memory test passed.` Where a survey takes the check away, the line says why: `No
+longer verified: its video memory test failed in a survey of RH-F792.`
 
 Parts that the surveys already taken showed working were marked the same way as the
 register was upgraded, without a line in their histories.
+
+### The blue check
+
+Whatever a survey's tests have shown working has a blue check beside its name: by the
+title of its page, in the gallery (on its card and in the table), on **Every item**, in
+a machine's list of parts and on a catalogue model's page. The check says Verified to a
+screen reader, and when the pointer rests on it. It is on:
+
+- **a motherboard** whose own tests passed ([verified, from the board's
+  tests](#verified-from-the-boards-tests)), or a machine whose board is part of its
+  own record (an IBM 5150);
+- **a computer** whose every test passed ([working, from the
+  tests](#working-from-the-tests)), and a computer with a verified motherboard fitted
+  in it, for as long as that board is in it and verified;
+- **a part whose own test passed** ([a part its own test shows
+  working](#a-part-its-own-test-shows-working)): the video card, the network card the
+  survey came through, the card with the ports, a floppy drive and a memory card.
+
+Nothing a survey has not tested has one. A hard disk, a CD drive, a sound card, a card
+known by its ROM or on the PCI bus, a monitor and anything but memory given at the
+machine are found and named, but never tested, so none of them ever has the check.
+
+Each goes by the newest survey that decided about it, by when it was taken, so a
+survey filed late does not outvote a newer one. A survey that fails it takes the check
+away and leaves its condition as it is (a survey never writes **Faulty**), and the next
+survey that passes it gives the check back, with its own date. A survey that skipped
+one of its tests, or never ran them, changes nothing either way. The check is read
+from the surveys themselves, so deleting a survey takes away what it said, and giving
+another answer for something on a survey's page moves what the survey said to the
+thing given.
+
+The check is not the condition. Something marked **Faulty** by hand since its last
+survey keeps its check until a survey fails it, and something recorded **Working**
+that no survey has tested has none.
+
+On its page, **Details** says when it was verified and with what (`2026-12-10, with
+TINYDIAG 0.14.0`), and links to the survey for somebody signed in. A computer shows
+its own check there where it has one, and otherwise its motherboard's, naming the
+board (`Its motherboard, RH-XQZ7: 2026-11-20, with TINYDIAG 0.14.0`). The history
+says when a survey gives the check and when one takes it away ([in the
+history](#in-the-history)).
+
+When the check came to computers and parts, it was worked out from the surveys already
+taken, without a line in any history.
 
 ### ROMs
 
@@ -5215,10 +5269,16 @@ survey: `Verified in a survey of RH-F792.`, or
 Working.`, or `Marked Working in a survey of RH-F792.` for a board that was verified
 already ([a verified board is Working](#verified-from-the-boards-tests)).
 
+A computer's own [check](#the-blue-check) needs no words of its own: `every test
+passed` is what gives it, and a line naming a failed test is what takes it away.
+
 A part the survey filled in has a line of its own in the same way, dated with the
 survey: `Filled in capacity and geometry in a survey of RH-F792.` So has a part its
 own test showed working: `Marked Working in a survey of RH-F792: its video memory
-test passed.` ([a part its own test shows working](#a-part-its-own-test-shows-working)).
+test passed.`, or `Verified in a survey of RH-F792: its video memory test passed.`
+where it was **Working** already, and a part whose check a survey took away: `No
+longer verified: its video memory test failed in a survey of RH-F792.` ([a part its
+own test shows working](#a-part-its-own-test-shows-working)).
 
 "Every test passed" means every test that applies to the machine, and the
 counts are of those: a clock test on an XT is no test at all, so it is not

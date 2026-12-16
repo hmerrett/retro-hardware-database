@@ -2863,6 +2863,10 @@ BOARD_PASSED = {
     "TEST_RAMSYS": "PASS",
 }
 BOARD_FAILED = BOARD_PASSED | {"RESULT": "FAIL", "TEST_RAM": "FAIL"}
+# A board's tests all passed, and the floppy drive plugged into it failed: so the board
+# is verified, and a computer it is fitted in shows the board's check and not one of its
+# own, which takes every test passing (ADR-0062).
+FLOPPY_FAILED = BOARD_PASSED | {"RESULT": "FAIL", "TEST_FDC": "FAIL"}
 BOARD_TESTS = ["TICK", "CPU", "FPU", "ROM", "PIT", "DMA", "PIC", "NMI", "RTC", "RAM", "RAMSYS"]
 # A 386 with 4 MiB, under HIMEM.SYS: 3 MiB above 1 MiB, all of it reached.
 ABOVE_1MIB = BOARD_PASSED | {
@@ -2930,7 +2934,7 @@ class TestVerifiedFromTheBoardsTests:
     def test_so_is_the_board_in_a_machine_and_the_machine_shows_it(self, client, computer, part):
         """The mark is the board's, and the machine says which board it is (ADR-0056)."""
         machine, tag = in_a_machine(computer, part)
-        made = survey(client, TAG=machine, taken="2026-11-01T09:30:00", **BOARD_PASSED)
+        made = survey(client, TAG=machine, taken="2026-11-01T09:30:00", **FLOPPY_FAILED)
         assert (made["board"], made["board_result"]) == (tag, "PASS")
         assert verified(client, tag).startswith("2026-11-01, with TINYDIAG 0.14.0")
         assert verified(client, machine, "computers").startswith(
@@ -2939,7 +2943,7 @@ class TestVerifiedFromTheBoardsTests:
 
     def test_a_machine_stops_showing_it_when_its_board_is_taken_out(self, client, computer, part):
         machine, tag = in_a_machine(computer, part)
-        survey(client, TAG=machine, **BOARD_PASSED)
+        survey(client, TAG=machine, **FLOPPY_FAILED)
         r = client.post(f"/parts/{tag}/detach", data={}, follow_redirects=False)
         assert r.status_code == 303, r.text
         assert verified(client, tag)
@@ -3186,8 +3190,10 @@ class TestVerifiedFromTheBoardsTests:
         assert verified(client, tag)
 
     def test_a_machine_whose_board_was_left_out_verifies_nothing(self, client, computer):
+        """Its board tests are of no board. (The floppy failed, so the machine has no
+        check of its own either: that takes every test passing, ADR-0062.)"""
         machine = computer()["asset_id"]
-        made = survey(client, TAG=machine, BOARD_ANSWER="OUT", **BOARDISH | BOARD_PASSED)
+        made = survey(client, TAG=machine, BOARD_ANSWER="OUT", **BOARDISH | FLOPPY_FAILED)
         assert made["board"] is None
         assert verified(client, machine, "computers") is None
 
@@ -3278,7 +3284,7 @@ class TestVerifiedFromTheBoardsTests:
     def test_so_has_a_computer_with_a_verified_board_fitted(self, client, computer, part):
         machine, _ = in_a_machine(computer, part)
         unverified, _ = in_a_machine(computer, part)
-        survey(client, TAG=machine, **BOARD_PASSED)
+        survey(client, TAG=machine, **FLOPPY_FAILED)
         assert TICK in title(client, machine, "computers")
         assert TICK not in title(client, unverified, "computers")
 
@@ -3287,7 +3293,7 @@ class TestVerifiedFromTheBoardsTests:
         front page's cards and in its table, and on Every item."""
         machine, tag = in_a_machine(computer, part)
         other_machine, other = in_a_machine(computer, part)
-        survey(client, TAG=machine, **BOARD_PASSED)
+        survey(client, TAG=machine, **FLOPPY_FAILED)
         tiles = client.get("/?layout=tiles").text
         table = client.get("/?layout=table").text
         items = client.get("/items").text
@@ -3388,8 +3394,6 @@ class TestVerifiedFromTheBoardsTests:
 
 # The conditions below Working, which a survey that verifies a board raises (ADR-0057).
 BELOW_WORKING = ["", "Untested", "Partially working", "Faulty", "For parts/repair"]
-# A board's tests all passed, and the floppy drive plugged into it failed.
-FLOPPY_FAILED = BOARD_PASSED | {"RESULT": "FAIL", "TEST_FDC": "FAIL"}
 
 
 def condition(client, tag: str, kind: str = "parts") -> str:
@@ -3906,6 +3910,290 @@ class TestAPartItsOwnTestShowsWorking:
         r = send(client, report(TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **VIDEO_PASSED))
         assert r.status_code == 200, r.text
         assert f"Marked {tag} Working." in r.json()["receipt"].split("\r\n")
+
+
+# --- the blue check ----------------------------------------------------------------------
+
+# The video card's memory test, failed.
+VIDEO_FAILED = VIDEO_PASSED | {"RESULT": "FAIL", "TEST_VRAM": "FAIL"}
+# Every test passed on a 386 with 4 MiB surveyed without HIMEM.SYS: the 3 MiB above 1 MiB
+# went untested, which a board's tests do not allow (ADR-0060).
+NO_XMS = ABOVE_1MIB | {"DETAIL_RAM": "516K ok; no XMS: 3072K above 1M untested"}
+
+
+def checked(client, tag: str, kind: str = "parts") -> bool:
+    """Whether a thing has the blue check by its title."""
+    return TICK in title(client, tag, kind)
+
+
+class TestTheBlueCheck:
+    """Whatever a survey's tests have shown working has the blue check, and nothing a
+    survey has not tested has one (MANUAL §23, "The blue check"; ADR-0062)."""
+
+    # What has it.
+
+    def test_a_part_whose_own_test_passed_has_it(self, client, computer, part):
+        tag = card(part)
+        machine = computer()["asset_id"]
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-12-10T09:30:00", **VIDEO_PASSED)
+        assert checked(client, tag)
+        assert verified(client, tag).startswith("2026-12-10, with DIAG 1.0")
+
+    @pytest.mark.parametrize(
+        ("ptype", "thing", "tests"),
+        [
+            ("network", "NIC", NIC),
+            ("io", "PORTS", PORTS_PASSED),
+            ("storage", "FLOPPY1", DISK_READ),
+            ("ram", "EXTRA1", BOARD_PASSED),
+        ],
+        ids=["network card", "card with the ports", "floppy drive", "memory card"],
+    )
+    def test_so_has_every_other_part_a_test_is_of(
+        self, client, computer, part, ptype, thing, tests
+    ):
+        """The network card has no test of its own: the survey came through it."""
+        tag = card(part, ptype)
+        survey(client, TAG=computer()["asset_id"], **{f"{thing}_ANSWER": tag} | tests)
+        assert checked(client, tag)
+
+    def test_a_computer_whose_every_test_passed_has_one_of_its_own(self, client, computer):
+        """With no motherboard on record, so its board gives it nothing."""
+        machine = computer()["asset_id"]
+        survey(client, TAG=machine, taken="2026-12-10T09:30:00", **PASSED)
+        assert checked(client, machine, "computers")
+        assert verified(client, machine, "computers").startswith("2026-12-10, with DIAG 1.0")
+
+    def test_whatever_its_board_says(self, client, computer, part):
+        machine, tag = in_a_machine(computer, part)
+        survey(client, TAG=machine, **NO_XMS)
+        assert checked(client, machine, "computers")
+        assert not checked(client, tag)
+
+    def test_its_details_say_its_own_where_it_has_one_and_else_its_boards(
+        self, client, computer, part
+    ):
+        machine, tag = in_a_machine(computer, part)
+        survey(client, TAG=machine, taken="2026-11-01T09:30:00", **BOARD_PASSED)
+        assert verified(client, machine, "computers").startswith("2026-11-01, with TINYDIAG 0.14.0")
+        survey(client, TAG=machine, taken="2026-11-02T09:30:00", **FLOPPY_FAILED)
+        assert verified(client, machine, "computers").startswith(
+            f"Its motherboard, {tag}: 2026-11-02, with TINYDIAG 0.14.0"
+        )
+
+    def test_its_own_stays_when_its_board_is_taken_out(self, client, computer, part):
+        machine, tag = in_a_machine(computer, part)
+        survey(client, TAG=machine, **BOARD_PASSED)
+        r = client.post(f"/parts/{tag}/detach", data={}, follow_redirects=False)
+        assert r.status_code == 303, r.text
+        assert checked(client, machine, "computers")
+
+    def test_a_board_surveyed_on_its_own_goes_by_its_board_tests(self, client, part):
+        """Which ask more of its memory than every test passing does."""
+        tag = board(part)
+        survey(client, TAG=tag, **NO_XMS)
+        assert not checked(client, tag)
+
+    # What has not.
+
+    @pytest.mark.parametrize(
+        ("ptype", "given"),
+        [
+            ("sound", {"SOUND": "220 3.02", "SOUND_ANSWER": "{}"}),
+            ("io", {"EXTRA1_ANSWER": "{}"}),
+            ("ram", {"EMS_KB": "2048", "EMS_ANSWER": "{}"}),
+        ],
+        ids=["sound card", "another part given under Anything else", "expanded memory"],
+    )
+    def test_nothing_a_survey_has_not_tested_has_one(self, client, computer, part, ptype, given):
+        tag = card(part, ptype)
+        answers = {key: value.format(tag) for key, value in given.items()}
+        survey(client, TAG=computer()["asset_id"], **BOARD_PASSED | answers)
+        assert not checked(client, tag)
+
+    def test_nor_a_hard_disk(self, client, with_disk):
+        """It is read, not tested."""
+        machine, disk = with_disk()
+        survey(client, TAG=machine["asset_id"], **DISK)
+        assert not checked(client, disk["asset_id"])
+
+    def test_nor_a_part_recorded_working_that_no_survey_tested(self, client, computer, part):
+        """Its machine's check is the machine's."""
+        machine = computer()["asset_id"]
+        tag = card(part, computer_id=machine, condition="Working")
+        survey(client, TAG=machine, **PASSED)
+        assert checked(client, machine, "computers")
+        assert not checked(client, tag)
+
+    # The newest survey that decided.
+
+    def test_a_later_failure_takes_it_away_and_leaves_the_condition(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-01T09:30:00", **VIDEO_PASSED)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-02T09:30:00", **VIDEO_FAILED)
+        assert not checked(client, tag)
+        assert verified(client, tag) is None
+        assert condition(client, tag) == "Working"
+
+    def test_the_next_survey_that_passes_it_gives_it_back_with_its_own_date(
+        self, client, computer, part
+    ):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        for day, tests in [("01", VIDEO_PASSED), ("02", VIDEO_FAILED), ("03", VIDEO_PASSED)]:
+            taken = f"2026-11-{day}T09:30:00"
+            survey(client, TAG=machine, VIDEO_ANSWER=tag, taken=taken, **tests)
+        assert verified(client, tag).startswith("2026-11-03")
+
+    def test_a_survey_that_skipped_its_test_changes_nothing(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        skipped = VIDEO_PASSED | {"TEST_VRAM": "SKIP"}
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-01T09:30:00", **VIDEO_PASSED)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-02T09:30:00", **skipped)
+        assert verified(client, tag).startswith("2026-11-01")
+
+    def test_one_filed_late_does_not_outvote_a_newer_one(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        late = survey(client, taken="2026-11-01T09:30:00", **VIDEO_PASSED)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-02T09:30:00", **VIDEO_FAILED)
+        file_it(client, late, machine)
+        assert finding(read(client, late["id"]), "VIDEO")["part"] == tag
+        assert not checked(client, tag)
+
+    def test_a_computers_check_goes_by_its_newest_survey_to_decide(self, client, computer):
+        machine = computer()["asset_id"]
+        failed = PASSED | {"RESULT": "FAIL", "TEST_RAM": "FAIL"}
+        survey(client, TAG=machine, taken="2026-11-01T09:30:00", **PASSED)
+        survey(client, TAG=machine, taken="2026-11-02T09:30:00", **failed)
+        assert not checked(client, machine, "computers")
+        survey(client, TAG=machine, taken="2026-11-03T09:30:00", **PASSED)
+        assert verified(client, machine, "computers").startswith("2026-11-03")
+
+    @pytest.mark.parametrize(
+        "unfinished",
+        [{"TEST_RAM": "SKIP"}, {"RESULT": "ABORTED"}],
+        ids=["a test skipped", "stopped part way"],
+    )
+    def test_a_survey_with_a_test_skipped_or_stopped_part_way_changes_nothing_for_a_computer(
+        self, client, computer, unfinished
+    ):
+        machine = computer()["asset_id"]
+        survey(client, TAG=machine, taken="2026-11-01T09:30:00", **PASSED)
+        survey(client, TAG=machine, taken="2026-11-02T09:30:00", **PASSED | unfinished)
+        assert verified(client, machine, "computers").startswith("2026-11-01")
+
+    # Read from the surveys.
+
+    def test_deleting_a_survey_takes_away_what_it_said(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        made = survey(client, TAG=machine, VIDEO_ANSWER=tag, **VIDEO_PASSED)
+        r = client.post(f"/surveys/{made['id']}/delete", follow_redirects=False)
+        assert r.status_code == 303
+        assert not checked(client, tag)
+        assert not checked(client, machine, "computers")
+        assert condition(client, tag) == "Working"
+
+    def test_giving_another_part_on_the_surveys_page_moves_it(self, client, computer, part):
+        """And writes nothing in the history of the part it leaves."""
+        machine = computer()["asset_id"]
+        first, second = card(part), card(part)
+        made = survey(client, TAG=machine, VIDEO_ANSWER=first, **VIDEO_PASSED)
+        assert answer(client, made, "VIDEO", "link", tag=second).status_code == 303
+        assert checked(client, second)
+        assert not checked(client, first)
+        assert [e["message"] for e in lines(client, first, "survey")] == [
+            f"Marked Working in a survey of {machine}: its video memory test passed."
+        ]
+
+    def test_the_check_is_not_the_condition(self, client, computer, part):
+        """Faulty written by hand stands beside it until a survey fails the part."""
+        tag = card(part)
+        survey(client, TAG=computer()["asset_id"], VIDEO_ANSWER=tag, **VIDEO_PASSED)
+        mark(client, tag, "Faulty")
+        assert checked(client, tag)
+
+    # Where it is shown, and to whom.
+
+    def test_a_visitor_sees_it_without_the_survey(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-12-10T09:30:00", **VIDEO_PASSED)
+        log_out(client)
+        assert checked(client, tag)
+        assert verified(client, tag) == "2026-12-10, with DIAG 1.0"
+        assert verified(client, machine, "computers") == "2026-12-10, with DIAG 1.0"
+
+    def test_the_gallery_every_item_and_a_machines_parts_mark_it(self, client, computer, part):
+        """Beside the tested card's name, and not beside the one nothing tested."""
+        machine = computer()["asset_id"]
+        tag, other = card(part, computer_id=machine), card(part, computer_id=machine)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, **VIDEO_PASSED)
+        for page, shape in [
+            (client.get("/?layout=tiles").text, r'<a class="card[^"]*" href="/parts/{}">.*?</a>'),
+            (
+                client.get("/?layout=table").text,
+                r'<tr>(?:(?!</tr>).)*href="/parts/{}"(?:(?!</tr>).)*</tr>',
+            ),
+            (
+                client.get("/items").text,
+                r'<tr>(?:(?!</tr>).)*href="/parts/{}"(?:(?!</tr>).)*</tr>',
+            ),
+            (
+                content(client.get(f"/computers/{machine}").text),
+                r'<article class="itemcard"><header><a class="tag" href="/parts/{}">.*?</h4>',
+            ),
+        ]:
+            found = re.search(shape.format(tag), page, re.S)
+            not_found = re.search(shape.format(other), page, re.S)
+            assert found and TICK in found.group(0)
+            assert not_found and TICK not in not_found.group(0)
+
+    # In the history.
+
+    def test_a_part_working_already_is_told_it_was_verified(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part, condition="Working")
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-12-10T09:30:00", **VIDEO_PASSED)
+        said = [(e["message"], e["created_at"][:10]) for e in lines(client, tag, "survey")]
+        assert said == [
+            (f"Verified in a survey of {machine}: its video memory test passed.", "2026-12-10")
+        ]
+
+    def test_a_survey_that_takes_it_away_says_why(self, client, computer, part):
+        machine = computer()["asset_id"]
+        tag = card(part)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-01T09:30:00", **VIDEO_PASSED)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-02T09:30:00", **VIDEO_FAILED)
+        said = [(e["message"], e["created_at"][:10]) for e in lines(client, tag, "survey")]
+        assert said == [
+            (
+                f"No longer verified: its video memory test failed in a survey of {machine}.",
+                "2026-11-02",
+            ),
+            (
+                f"Marked Working in a survey of {machine}: its video memory test passed.",
+                "2026-11-01",
+            ),
+        ]
+
+    def test_one_that_changes_nothing_says_nothing(self, client, computer, part):
+        """Verified already, and Working already."""
+        machine = computer()["asset_id"]
+        tag = card(part)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-01T09:30:00", **VIDEO_PASSED)
+        survey(client, TAG=machine, VIDEO_ANSWER=tag, taken="2026-11-02T09:30:00", **VIDEO_PASSED)
+        assert len(lines(client, tag, "survey")) == 1
+
+    def test_a_computers_line_needs_no_words_of_its_own(self, client, computer):
+        """Every test passed is what gives it its check."""
+        machine = computer()["asset_id"]
+        survey(client, TAG=machine, **PASSED)
+        (line,) = lines(client, machine, "survey")
+        assert line["message"] == "Surveyed: every test passed. Marked Working."
 
 
 # --- ROMs ------------------------------------------------------------------------------

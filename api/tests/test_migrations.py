@@ -1563,11 +1563,11 @@ def _found(kind, part, answer="part", thing=None):
     return {"thing": thing or kind.upper(), "kind": kind, "answer": answer, "part": part}
 
 
-def _parts_surveyed(scratch_db_url, parts, surveys):
-    """A register at 0055 with a machine, RH-MACH, these parts in it, as (tag, type,
-    condition, ports), and these surveys of it, as (when it was taken, keys,
-    findings)."""
-    up = _alembic(scratch_db_url, "upgrade", BEFORE_PARTS_WORKING)
+def _parts_surveyed(scratch_db_url, parts, surveys, revision=BEFORE_PARTS_WORKING):
+    """A register at 0055, or at `revision`, with a machine, RH-MACH, these parts in it,
+    as (tag, type, condition, ports), and these surveys of it, as (when it was taken,
+    keys, findings)."""
+    up = _alembic(scratch_db_url, "upgrade", revision)
     assert up.returncode == 0, up.stderr
     engine = create_engine(scratch_db_url, future=True)
     with engine.begin() as conn:
@@ -1743,4 +1743,103 @@ def test_0056_can_be_downgraded_and_upgraded_again(scratch_db_url):
     with engine.begin() as conn:
         assert _conditions(conn)["RH-VID1"] == "Working"
     assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    engine.dispose()
+
+
+# --- 0057: whatever a survey's tests show working has the blue check ------------------
+
+# The revision 0057 builds on.
+BEFORE_CHECKS = "0056_parts_shown_working"
+# Every test passed.
+ALL_PASSED = {"RESULT": "PASS", "TEST_CPU": "PASS"}
+
+
+def _verdicts_kept(conn):
+    """What survey_verdicts holds, as (when the survey was taken, tag, result)."""
+    query = text(
+        "SELECT s.taken, v.asset_id, v.result FROM survey_verdicts v "
+        "JOIN surveys s ON s.id = v.survey_id ORDER BY s.taken, v.asset_id"
+    )
+    return [(str(taken), tag, result) for taken, tag, result in conn.execute(query)]
+
+
+def test_0057_keeps_what_every_survey_already_taken_said_of_what_it_tested(scratch_db_url):
+    """By ADR-0062's rule: each part a survey's own tests passed or failed, by ADR-0061's
+    rules, and the computer it was filed against where every test passed or one failed.
+    Nothing it decided nothing about has a row, a motherboard has none (its verdict is
+    the board tests'), and a board surveyed on its own goes by its board tests alone."""
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [
+            ("RH-VID1", "video", "", []),
+            ("RH-NIC1", "network", "", []),
+            ("RH-SND1", "sound", "", []),
+            ("RH-BRD1", "motherboard", "", []),
+        ],
+        [
+            (
+                "2026-11-01 09:00:00",
+                ALL_PASSED | {"TEST_VRAM": "PASS"},
+                [
+                    _found("video", "RH-VID1"),
+                    _found("nic", "RH-NIC1"),
+                    _found("card", "RH-SND1"),
+                ],
+            ),
+            (
+                "2026-11-01 10:00:00",
+                ALL_PASSED | {"RESULT": "FAIL", "TEST_VRAM": "FAIL"},
+                [_found("video", "RH-VID1")],
+            ),
+            # Skipped, and nothing failed: it decided nothing about either.
+            (
+                "2026-11-01 11:00:00",
+                ALL_PASSED | {"TEST_VRAM": "SKIP"},
+                [_found("video", "RH-VID1")],
+            ),
+            # A motherboard given for the video is the board's.
+            ("2026-11-01 12:00:00", {"TEST_VRAM": "PASS"}, [_found("video", "RH-BRD1")]),
+        ],
+        revision=BEFORE_CHECKS,
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO surveys (agent, taken, report, `keys`, machine, findings, filled, "
+                "differs, missing, roms) VALUES ('bench', '2026-11-01 13:00:00', '', :k, "
+                "'RH-BRD1', '[]', '[]', '[]', '[]', '[]')"
+            ),
+            {"k": json.dumps(ALL_PASSED)},
+        )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _verdicts_kept(conn) == [
+            ("2026-11-01 09:00:00", "RH-MACH", "PASS"),
+            ("2026-11-01 09:00:00", "RH-NIC1", "PASS"),
+            ("2026-11-01 09:00:00", "RH-VID1", "PASS"),
+            ("2026-11-01 10:00:00", "RH-MACH", "FAIL"),
+            ("2026-11-01 10:00:00", "RH-VID1", "FAIL"),
+        ]
+        # It writes nothing in any history and changes no condition.
+        assert conn.execute(text("SELECT COUNT(*) FROM log_entry")).scalar() == 0
+        assert _conditions(conn)["RH-VID1"] == ""
+    engine.dispose()
+
+
+def test_0057_can_be_downgraded_and_upgraded_again(scratch_db_url):
+    engine = _parts_surveyed(
+        scratch_db_url,
+        [("RH-VID1", "video", "", [])],
+        [("2026-11-01 09:00:00", {"TEST_VRAM": "PASS"}, [_found("video", "RH-VID1")])],
+        revision=BEFORE_CHECKS,
+    )
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    down = _alembic(scratch_db_url, "downgrade", BEFORE_CHECKS)
+    assert down.returncode == 0, f"downgrade from 0057 failed:\n{down.stderr}"
+    with engine.begin() as conn:
+        tables = {name for (name,) in conn.execute(text("SHOW TABLES"))}
+        assert "survey_verdicts" not in tables
+    assert _alembic(scratch_db_url, "upgrade", "head").returncode == 0
+    with engine.begin() as conn:
+        assert _verdicts_kept(conn) == [("2026-11-01 09:00:00", "RH-VID1", "PASS")]
     engine.dispose()

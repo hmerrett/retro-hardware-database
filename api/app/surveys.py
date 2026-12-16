@@ -66,6 +66,7 @@ from .models import (
     Survey,
     SurveyAnswer,
     SurveySeen,
+    SurveyVerdict,
     Thing,
 )
 
@@ -1821,7 +1822,7 @@ def _apply(
     _condition(keys, subject, done)
     tested = _tested_board(db, found, subject, board, machine)
     done.verified = _point_board_tests(db, s, tested, keys, done, own_line=True)
-    _mark_parts(db, s, keys, found, done)
+    _point_part_tests(db, s, keys, found, done, subject)
     _keep_roms(db, s, keys, found, roms, subject, board, texts)
     s.missing = json.dumps(_missing(db, t, machine, found))
     s.filled = json.dumps(done.filled)
@@ -2711,6 +2712,16 @@ def full_pass(keys: Mapping[str, str]) -> bool:
     return any(r == "PASS" for r in results) and all(r in ("PASS", "NA") for r in results)
 
 
+def machine_tests(keys: Mapping[str, str]) -> str:
+    """What a survey's tests said of the computer it was filed against (ADR-0062): PASS
+    where every test passed, FAIL where one failed, and "" where neither did, as when a
+    test was skipped and none failed, or the run was stopped part way."""
+    if full_pass(keys):
+        return "PASS"
+    failed = any(v.strip().upper() == "FAIL" for k, v in keys.items() if k.startswith("TEST_"))
+    return "FAIL" if failed else ""
+
+
 def _condition(keys: Mapping[str, str], subject: Computer | Part, done: Filing) -> None:
     if not full_pass(keys):
         return
@@ -2849,7 +2860,7 @@ def _tested_board(
 
 
 class Verified(NamedTuple):
-    """A board's Verified: the survey that gave it, when that survey was taken, and the
+    """A thing's Verified: the survey that gave it, when that survey was taken, and the
     program that ran its tests (`TINYDIAG 0.14.0`). On a computer showing its
     motherboard's (ADR-0056), `board` is that board's tag."""
 
@@ -2859,10 +2870,12 @@ class Verified(NamedTuple):
     board: str = ""
 
 
-def verified(db: Session, tags: Iterable[str] | None = None) -> dict[str, tuple[datetime, int]]:
-    """{board: (when, survey)} for every board, or every one of `tags`, that is verified:
-    the newest survey of it that decided passed it (ADR-0055). Newest by when it was
-    taken, so a survey filed late does not outvote a newer one."""
+def _board_verdicts(
+    db: Session, tags: Iterable[str] | None = None
+) -> dict[str, tuple[datetime, int]]:
+    """{board: (when, survey)} for every board, or every one of `tags`, that its board
+    tests verify: the newest survey of it that decided passed it (ADR-0055). Newest by
+    when it was taken, so a survey filed late does not outvote a newer one."""
     query = db.query(Survey.board, Survey.board_result, Survey.taken, Survey.id).filter(
         Survey.board.is_not(None), Survey.board_result != ""
     )
@@ -2877,13 +2890,45 @@ def verified(db: Session, tags: Iterable[str] | None = None) -> dict[str, tuple[
     return {tag: (taken, sid) for tag, (result, taken, sid) in newest.items() if result == "PASS"}
 
 
+def _newest_verdicts(
+    db: Session, tags: Iterable[str] | None = None
+) -> dict[str, tuple[str, datetime, int]]:
+    """{tag: (PASS or FAIL, when, survey)}: the newest kept verdict on each part or
+    computer, or each of `tags`, that a survey decided about by anything but its board
+    tests (ADR-0062), newest as ADR-0055 orders surveys."""
+    query = db.query(SurveyVerdict.asset_id, SurveyVerdict.result, Survey.taken, Survey.id).join(
+        Survey, Survey.id == SurveyVerdict.survey_id
+    )
+    if tags is not None:
+        wanted = {t.upper() for t in tags if t}
+        if not wanted:
+            return {}
+        query = query.filter(SurveyVerdict.asset_id.in_(wanted))
+    newest: dict[str, tuple[str, datetime, int]] = {}
+    for tag, result, taken, sid in query.order_by(Survey.taken, Survey.id):
+        newest[tag.upper()] = (result, taken, sid)
+    return newest
+
+
+def verified(db: Session, tags: Iterable[str] | None = None) -> dict[str, tuple[datetime, int]]:
+    """{tag: (when, survey)} for everything, or every one of `tags`, that a survey has
+    verified (ADR-0062): a board whose newest board tests to decide passed (ADR-0055),
+    and a part or a computer whose newest verdict did. Where both are of one thing, a
+    machine whose board is part of its own record, the newer survey is the one named."""
+    found = _board_verdicts(db, tags)
+    for tag, (result, taken, sid) in _newest_verdicts(db, tags).items():
+        if result == "PASS" and (tag not in found or (taken, sid) > found[tag]):
+            found[tag] = (taken, sid)
+    return found
+
+
 def program(keys: Mapping[str, str]) -> str:
     """The survey program and its version, as its report names them."""
     return " ".join(filter(None, (keys.get("TOOL", "").strip(), keys.get("VERSION", "").strip())))
 
 
 def verification(db: Session, tag: str) -> Verified | None:
-    """A board's Verified, for its page; None where it is not verified."""
+    """A thing's Verified, for its page; None where it is not verified."""
     found = verified(db, [tag]).get(tag.upper())
     if found is None:
         return None
@@ -2893,9 +2938,9 @@ def verification(db: Session, tag: str) -> Verified | None:
 
 
 def machine_verification(db: Session, tag: str) -> Verified | None:
-    """A computer's Verified, for its page: its own, where its board is part of its own
-    record, or else the Verified of a motherboard fitted in it, which names the board
-    (ADR-0056). None where neither is."""
+    """A computer's Verified, for its page: its own, where every test passed (ADR-0062)
+    or its board is part of its own record, or else the Verified of a motherboard fitted
+    in it, which names the board (ADR-0056). None where neither is."""
     own = verification(db, tag)
     if own is not None:
         return own
@@ -2912,16 +2957,17 @@ def machine_verification(db: Session, tag: str) -> Verified | None:
 
 
 def marked(db: Session, tags: Iterable[str] | None = None) -> set[str]:
-    """The tags, of everything or of `tags`, that carry the blue check (ADR-0056): every
-    verified board, every machine whose board is part of its own record and is
-    verified, and every computer with a verified motherboard fitted in it."""
-    boards = set(verified(db))
-    if not boards:
+    """The tags, of everything or of `tags`, that carry the blue check (ADR-0056,
+    ADR-0062): everything a survey has verified (a board, a machine whose board is part
+    of its own record, a computer whose every test passed, a part whose own tests
+    passed), and every computer with a verified motherboard fitted in it."""
+    shown = set(verified(db))
+    if not shown:
         return set()
     holders = {
         (inside or "").upper()
         for (inside,) in db.query(Part.inside_id).filter(
-            Part.asset_id.in_(boards), Part.type == "motherboard", Part.inside_id.is_not(None)
+            Part.asset_id.in_(shown), Part.type == "motherboard", Part.inside_id.is_not(None)
         )
     }
     machines = (
@@ -2929,7 +2975,7 @@ def marked(db: Session, tags: Iterable[str] | None = None) -> set[str]:
         if holders
         else set()
     )
-    shown = boards | machines
+    shown |= machines
     if tags is not None:
         shown &= {t.upper() for t in tags if t}
     return shown
@@ -2969,12 +3015,12 @@ def _point_board_tests(
     board's surveys to decide -- marks it Working as well (ADR-0057). Every one does, and
     not only the one that first verified it, since somebody may have written Faulty on
     the board in between; so the board's line can be about that alone."""
-    before = board is not None and board in verified(db, [board])
+    before = board is not None and board in _board_verdicts(db, [board])
     s.board = board
     db.flush()
     if board is None:
         return ""
-    deciding = verified(db, [board]).get(board)
+    deciding = _board_verdicts(db, [board]).get(board)
     now = deciding is not None
     marked = deciding is not None and deciding[1] == s.id and _mark_working(db, board)
     if now == before and not marked:
@@ -3009,7 +3055,7 @@ def board_line(db: Session, s: Survey) -> str:
     if not s.board:
         return ""
     said = board_tests(keys_of(s))
-    now = s.board in verified(db, [s.board])
+    now = s.board in _board_verdicts(db, [s.board])
     if said.result == "PASS":
         head = "Board tests passed"
     elif said.result == "FAIL":
@@ -3168,62 +3214,91 @@ def part_tests(db: Session, keys: Mapping[str, str], found: list[Finding]) -> di
     }
 
 
-def _decided_since(db: Session, s: Survey, tag: str) -> bool:
-    """Whether a survey taken after this one has said whether the part works: newer by
-    when it was taken, then by the order it arrived, as ADR-0055 orders surveys. That one
-    is the part's newest word, so this one marks nothing (ADR-0061)."""
-    later = db.query(Survey).filter(
-        Survey.machine.is_not(None),
-        Survey.id != s.id,
-        or_(Survey.taken > s.taken, and_(Survey.taken == s.taken, Survey.id > s.id)),
-        # Only a survey that names the part can say anything of it.
-        Survey.findings.contains(f'"{tag}"'),
-    )
-    return any(
-        part_tests(db, keys_of(other), findings_of(other)).get(tag, PartTest("", "")).result
-        for other in later
-    )
+def _part_verdicts(
+    db: Session, keys: Mapping[str, str], found: list[Finding]
+) -> dict[str, tuple[Part, PartTest]]:
+    """The parts this survey's own tests decided about, passed or failed, by tag, with
+    the part itself. A motherboard is the board tests' (ADR-0055), and a tag no longer
+    in the register is told nothing."""
+    decided: dict[str, tuple[Part, PartTest]] = {}
+    for tag, said in part_tests(db, keys, found).items():
+        part = _part(db, tag)
+        if said.result and part is not None and part.type != "motherboard":
+            decided[tag] = (part, said)
+    return decided
 
 
-def _mark_parts(
+def _keep_verdicts(
+    db: Session,
+    s: Survey,
+    keys: Mapping[str, str],
+    parts: Mapping[str, tuple[Part, PartTest]],
+    subject: Computer | Part | None,
+) -> None:
+    """Keep what this survey's tests decided about each thing but its board (ADR-0062):
+    the computer it was filed against, where every test passed or one failed, and each
+    part its own tests decided about. Written afresh each time, so an answer given on
+    the survey's page moves what it said to the part given."""
+    db.query(SurveyVerdict).filter(SurveyVerdict.survey_id == s.id).delete()
+    said = {tag: test.result for tag, (_, test) in parts.items()}
+    whole = machine_tests(keys)
+    if isinstance(subject, Computer) and whole:
+        said[subject.asset_id.upper()] = whole
+    db.add_all(SurveyVerdict(survey_id=s.id, asset_id=tag, result=r) for tag, r in said.items())
+    db.flush()
+
+
+def _point_part_tests(
     db: Session,
     s: Survey,
     keys: Mapping[str, str],
     found: list[Finding],
     done: Filing,
+    subject: Computer | Part | None,
     only: str | None = None,
 ) -> None:
-    """Mark Working each part whose own test passed in this survey, where no newer survey
-    has said otherwise (ADR-0061); `only` the one part an answer on the page has just
-    given. As a verified board is (ADR-0057), it is raised from any condition below
-    Working, a chosen one too, and every survey that passes it raises it again. A part
-    recorded Working or Restored whose test failed is pointed out instead: a survey never
-    writes Faulty, and a motherboard is ADR-0057's."""
-    for tag, said in part_tests(db, keys, found).items():
-        if not said.result or (only is not None and tag != only.upper()):
+    """Keep this survey's verdicts, and say what they change of each part its own tests
+    decided about (ADR-0061, ADR-0062); `only` the one part an answer on the page has
+    just given, or "" for none.
+
+    A part whose test passed, in the newest survey to decide about it, is marked Working
+    from any condition below that, a chosen one too, as a verified board is (ADR-0057),
+    and every survey that passes it raises it again. One already Working or Restored is
+    left, and where this survey gave it the check its history says so; where this survey
+    took the check away, its history says why. A part recorded Working or Restored whose
+    test failed is pointed out instead: a survey never writes Faulty."""
+    parts = _part_verdicts(db, keys, found)
+    before = _newest_verdicts(db, parts)
+    _keep_verdicts(db, s, keys, parts, subject)
+    after = _newest_verdicts(db, parts)
+    for tag, (part, said) in parts.items():
+        if only is not None and tag != only.upper():
             continue
-        part = _part(db, tag)
-        if part is None or part.type == "motherboard":
-            continue
+        checked = before.get(tag, ("",))[0] == "PASS"
+        newest = after.get(tag)
         recorded = (part.condition or "").strip()
         was = recorded.casefold()
-        if said.result == "PASS" and was in BELOW_WORKING and not _decided_since(db, s, tag):
-            part.condition = "Working"
-            done.filled.append(f"{tag}{_CONDITION_OF}")
-            # A condition somebody chose is said, so that what it said is not lost.
-            chosen = f" It was {recorded}." if was not in ("", "untested") else ""
-            row = add_log(
-                db,
-                tag,
-                f"Marked Working in a survey of {s.machine}: {said.why}.{chosen}",
-                SURVEY_ENTRY,
-            )
-            if row is not None:
-                row.created_at = s.taken
-        elif said.result == "FAIL" and was in _SAYS_WORKING:
+        line = ""
+        if newest is not None and newest[2] == s.id and said.result == "PASS":
+            if was in BELOW_WORKING:
+                part.condition = "Working"
+                done.filled.append(f"{tag}{_CONDITION_OF}")
+                # A condition somebody chose is said, so that what it said is not lost.
+                chosen = f" It was {recorded}." if was not in ("", "untested") else ""
+                line = f"Marked Working in a survey of {s.machine}: {said.why}.{chosen}"
+            elif not checked:
+                line = f"Verified in a survey of {s.machine}: {said.why}."
+        elif checked and (newest is None or newest[0] != "PASS"):
+            # Only this survey's verdict changed, so it is what took the check away.
+            line = f"No longer verified: {said.why} in a survey of {s.machine}."
+        if said.result == "FAIL" and was in _SAYS_WORKING:
             done.differs.append(
                 {"field": f"{tag}{_CONDITION_OF}", "recorded": recorded, "found": said.why}
             )
+        if line:
+            row = add_log(db, tag, line, SURVEY_ENTRY)
+            if row is not None:
+                row.created_at = s.taken
 
 
 def _filled_words(filled: list[str], too: bool = False) -> tuple[str, str]:
@@ -3861,8 +3936,11 @@ def answer_on_page(
     if f["kind"] == "board" and subject is not None:
         tested = _tested_board(db, found, subject, None, machine)
         _point_board_tests(db, s, tested, keys, done, own_line=False)
-    if f["answer"] == PART and f["part"]:
-        _mark_parts(db, s, keys, found, done, only=f["part"])
+    # Every answer writes the survey's verdicts again, so one that moves a part's
+    # finding to another part, or leaves it out, moves what the survey said of it; only
+    # a part just given is marked, or has a line written.
+    given = f["part"] if f["answer"] == PART and f["part"] else ""
+    _point_part_tests(db, s, keys, found, done, subject, only=given)
     s.findings = json.dumps(found)
     s.waiting = FOR_ANSWER if any(x["answer"] is None for x in found) else None
     # What an answer here filled in or found different is the survey's too, and its page
@@ -3917,7 +3995,8 @@ def _link_rom(db: Session, s: Survey, f: Finding, subject: Computer | Part) -> N
 
 def delete(db: Session, s: Survey) -> None:
     """Delete a survey and its report. What it filled in stays, since that is the record
-    now, and so do its ROM files and the serial numbers it recorded."""
+    now, and so do its ROM files and the serial numbers it recorded. Its verdicts go
+    with it, so the checks it gave go too (ADR-0062)."""
     db.delete(s)
     db.flush()
 
