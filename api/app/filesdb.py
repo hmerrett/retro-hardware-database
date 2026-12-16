@@ -40,7 +40,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 
-from . import entry, filekinds, machines, romtext, settings, textfiles
+from . import entry, filekinds, machines, romreads, romtext, settings, textfiles
 from .entry import MIB
 from .models import AssetVariant, Computer, FileAsset, Part, Project, StoredFile
 
@@ -475,6 +475,71 @@ def keep(db: Session, filename: str, data: bytes, note: str) -> StoredFile | Non
     db.add(row)
     db.flush()
     return row
+
+
+class KeptROM(NamedTuple):
+    """Where a ROM a survey copied went: the file, how many bytes the copy differs from
+    it in (0 for its own bytes), and the delta that turns the file back into the copy
+    ("" for its own bytes)."""
+
+    file: StoredFile
+    differs: int
+    delta: str
+
+
+def keep_rom(
+    db: Session, filename: str, data: bytes, note: str, owner: str | None
+) -> KeptROM | None:
+    """Keep a ROM a survey copied: the file already holding the same bytes, or else the
+    file this copy is the same ROM read again of (romreads; ADR-0064), or else a new
+    private file (`keep`). None for no bytes.
+
+    The file it is read again of is looked for among the ROMs surveys have kept, of the
+    same size, those already linked to `owner` (the board or card it belongs to) first
+    and then the fewest bytes apart. An upload is never one, as it is never matched by
+    digest either."""
+    if not data:
+        return None
+    digest = hashlib.sha256(data).hexdigest()
+    found = db.query(StoredFile).filter(StoredFile.digest == digest).first()
+    if found is not None:
+        return KeptROM(found, 0, "")
+    again = _read_again(db, data, owner)
+    if again is not None:
+        return again
+    stored = keep(db, filename, data, note)
+    return KeptROM(stored, 0, "") if stored is not None else None
+
+
+def _read_again(db: Session, data: bytes, owner: str | None) -> KeptROM | None:
+    owned = set()
+    if owner:
+        owned = {
+            fid
+            for (fid,) in db.query(FileAsset.file_id).filter(
+                FileAsset.asset_id == owner.strip().upper()
+            )
+        }
+    best: tuple[tuple[bool, int, int], StoredFile, bytes, int] | None = None
+    for row in (
+        db.query(StoredFile)
+        .filter(StoredFile.digest != "", StoredFile.size == len(data))
+        .order_by(StoredFile.id)
+    ):
+        try:
+            kept = path_of(row).read_bytes()
+        except OSError:
+            continue
+        apart = romreads.differs(kept, data)
+        if apart is None:
+            continue
+        rank = (row.id not in owned, apart, row.id)
+        if best is None or rank < best[0]:
+            best = (rank, row, kept, apart)
+    if best is None:
+        return None
+    _rank, row, kept, apart = best
+    return KeptROM(row, apart, romreads.delta(kept, data))
 
 
 def path_of(stored: StoredFile) -> Path:

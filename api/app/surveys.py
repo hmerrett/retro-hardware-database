@@ -45,6 +45,7 @@ from . import (
     pnpids,
     printing,
     ramdb,
+    romreads,
     romtext,
     settings,
     specdb,
@@ -3356,13 +3357,45 @@ def _keep_roms(
             owner = _owner(f, subject, board)
             what = romtext.card(texts.get(segment, []))
             note = f"option ROM at {segment}" + (f", {what}" if what else "")
-        stored = filesdb.keep(db, str(rom.get("filename", "ROM.BIN")), data, note)
+        stored = filesdb.keep_rom(db, str(rom.get("filename", "ROM.BIN")), data, note, owner)
         if stored is None:
             continue
-        rom["file"] = stored.id
+        rom["file"] = stored.file.id
+        # A copy that is the kept ROM read again, with bytes of its own that are not ROM,
+        # keeps them here, so the copy as it was read can be had again (ADR-0064).
+        rom.pop("differs", None)
+        rom.pop("delta", None)
+        if stored.delta:
+            rom["differs"], rom["delta"] = stored.differs, stored.delta
         if owner:
-            filesdb.link(db, stored.id, owner)
+            filesdb.link(db, stored.file.id, owner)
     s.roms = json.dumps(kept)
+
+
+def rom_as_read(db: Session, s: Survey, n: int) -> tuple[str, bytes, StoredFile] | None:
+    """The `n`th ROM a survey copied (from 1), as it was read: its name, its bytes, and
+    the file those are kept in. The file's own bytes, unless the copy was the file read
+    again with bytes of its own, which its delta puts back. None where the survey kept no
+    file of it, or the file is gone."""
+    roms = roms_of(s)
+    if not 1 <= n <= len(roms):
+        return None
+    rom = roms[n - 1]
+    file_id = rom.get("file")
+    row = db.get(StoredFile, file_id) if isinstance(file_id, int) else None
+    if row is None:
+        return None
+    try:
+        data = filesdb.path_of(row).read_bytes()
+    except OSError:
+        return None
+    kept_delta = rom.get("delta")
+    if isinstance(kept_delta, str) and kept_delta:
+        try:
+            data = romreads.rebuilt(data, kept_delta)
+        except ValueError:
+            return None
+    return str(rom.get("filename") or row.filename), data, row
 
 
 # --- what was expected and not found ------------------------------------------------------------
@@ -4038,7 +4071,7 @@ def as_dict(s: Survey) -> dict[str, object]:
         "corrected": json.loads(s.corrected or "[]"),
         "missing": json.loads(s.missing or "[]"),
         "roms": [
-            {k: rom.get(k) for k in ("segment", "size", "filename", "file", "text")}
+            {k: rom.get(k) for k in ("segment", "size", "filename", "file", "differs", "text")}
             for rom in roms_of(s)
         ],
         "report": s.report,

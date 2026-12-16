@@ -19,6 +19,7 @@ from ..db import get_db
 from ..forms import posted
 from ..models import Computer, Part, Survey, Thing
 from ..web import templates
+from .files import _ascii_filename
 
 router = APIRouter()
 
@@ -135,6 +136,27 @@ def _page(
 @router.get("/surveys/{sid}", response_class=HTMLResponse, include_in_schema=False)
 def survey_page(sid: int, request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
     return _page(request, db, _survey(db, sid))
+
+
+@router.get("/surveys/{sid}/roms/{n}", include_in_schema=False)
+def rom_as_read(sid: int, n: int, request: Request, db: Session = Depends(get_db)) -> Response:
+    """The `n`th ROM the survey copied, as it was read: the file it is kept in, with the
+    bytes of its own put back where the copy was that file read again (ADR-0064). Handed
+    over as every file is, as a download, and a 404 where the reader may not see the
+    file."""
+    found = surveys.rom_as_read(db, _survey(db, sid), n)
+    if found is None or (not found[2].public and not request.state.sees_private):
+        raise HTTPException(status_code=404, detail="No such ROM")
+    name, data, _file = found
+    return Response(
+        data,
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{_ascii_filename(name)}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 def _who(request: Request) -> str:

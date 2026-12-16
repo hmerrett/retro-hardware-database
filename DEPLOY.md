@@ -227,6 +227,23 @@ docker compose exec api python -m app.resync           # report only
 docker compose exec api python -m app.resync --write   # apply
 ```
 
+## Copies of a ROM read again, from before ADR-0064
+
+A register from before ADR-0064 kept a new file for every survey's copy of a BIOS
+whose bytes were not exactly those of one already kept, which most re-reads are
+not. `rommerge` finds those copies by the rule a survey is judged by now and folds
+each into the file it is a read of: the surveys naming it name that file instead,
+with what their copy differed in, and its links go to that file. It prints what it
+would do first. `--write` keeps each copy's bytes, row and links in a `folded-…`
+folder beside the files before it changes anything, and `--undo` puts them back
+from that folder.
+
+```sh
+docker compose exec api python -m app.rommerge                    # report only
+docker compose exec api python -m app.rommerge --write            # fold them
+docker compose exec api python -m app.rommerge --undo folded-…    # put them back
+```
+
 ## Checking on it
 
 ```sh
