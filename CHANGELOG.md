@@ -16,6 +16,14 @@ need a hand is written under the release that needs it.
 
 ## Unreleased
 
+**A floppy controller card is marked by the floppy test.** A card that is only a
+floppy controller, as an IBM PC's or an XT's is, was never given the floppy test, so a
+survey that passed it left the card as it was, with no check. The test now goes to the
+one part fitted in the machine whose Ports list a floppy controller, where nothing else
+in it does (its motherboard included) and the card the ports were given as has none. It
+is marked Working and checked as any part whose own test passed is. The surveys already
+taken are read again as the app starts, without a line in any history.
+
 **The blue check is on whatever a survey's tests showed working.** Until now only a
 verified motherboard, and the computer it is fitted in, had it. Now a part whose own
 test passed has it too (the video card, the network card the survey came through, the
