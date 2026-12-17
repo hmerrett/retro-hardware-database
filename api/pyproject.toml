@@ -16,8 +16,8 @@ version = "0.1.0"
 description = "A self-hosted catalogue for a retro-computer collection"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi==0.165.2",
-    "uvicorn[standard]==0.55.0",
+    "fastapi==0.168.0",
+    "uvicorn[standard]==0.56.0",
     "sqlalchemy==2.1.10",
     "pymysql==1.2.4",
     "pydantic==2.14.4",
@@ -40,7 +40,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest==9.2.0",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "pip-audit",
     "mypy==2.4.1",
     "types-pyyaml==6.0.12.20261206",
