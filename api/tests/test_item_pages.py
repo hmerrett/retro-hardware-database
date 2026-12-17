@@ -573,8 +573,13 @@ class TestThePhotographsSitInsideThePanel:
         box = panel(page, "Photographs")
         assert box, "no Photographs panel"
         assert box.count('class="pbody"') == 1, "more than one body, or none"
+        # The band may carry the panel's own action too (Download all, for the owner).
         m = re.match(
-            r'\s*(?:<span class="meta">[^<]*</span>\s*)?</header>\s*<div class="pbody">', box
+            r'\s*(?:<span class="meta">[^<]*</span>\s*)?'
+            r'(?:<span class="grow"></span>\s*<a [^>]*>.*?</a>\s*)?'
+            r'</header>\s*<div class="pbody">',
+            box,
+            re.S,
         )
         assert m, "the panel's content is not in its padded body"
         return box[m.end() :]

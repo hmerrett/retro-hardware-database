@@ -24,6 +24,7 @@ from .. import (
     labels,
     locations,
     machinedb,
+    photozip,
     printing,
     projects,
     settings,
@@ -915,6 +916,8 @@ def gui_part(
             "placeholder": _part_placeholder(db, p),
             "ref_marks": reference_marks("parts", aid),
             "tuned": tuned_photos("parts", aid),
+            # Asked only for whoever is offered the button (photozip).
+            "zippable": request.state.authed and photozip.zippable(db, "parts", aid),
             "spec_pairs": spec_pairs,
             # Whether a survey has verified it, from the surveys of it: a motherboard by
             # its board tests (ADR-0055), any other part by its own (ADR-0062).
@@ -1270,6 +1273,12 @@ async def gui_part_photo_crop(
     form = await posted(request)
     _do_photo_crop(db, Part, "parts", aid, form)
     return RedirectResponse(_safe_next(form.get("next") or f"/parts/{aid}"), status_code=303)
+
+
+@router.get("/parts/{aid}/photos.zip", include_in_schema=False)
+def gui_part_photos_zip(aid: str, request: Request, db: Session = Depends(get_db)) -> Response:
+    """Its photographs, all of them, in one ZIP and without the watermark (photozip)."""
+    return photozip.download(db, request.state.authed, "parts", Part, aid)
 
 
 @router.get("/parts/{aid}/label.png", include_in_schema=False)

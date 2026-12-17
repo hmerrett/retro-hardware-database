@@ -16,6 +16,14 @@ need a hand is written under the release that needs it.
 
 ## Unreleased
 
+**An item's photographs download in one ZIP, without the watermark.** Logged in as an
+administrator, the Photographs panel of a computer, a part or a location has **Download
+all** at the right of its title. It gives you `RH-0001-photos.zip`, holding the
+photographs as the register keeps them (your crops, rotations and tune-ups included, the
+watermark not). Reference images are left out, and the photographs on the item's history
+are in a `history` folder, named for the day of their entry. Nobody else is shown the
+button, and its address sends a visitor to log in and refuses a viewer.
+
 **A ROM a survey sends again is the file already kept.** A copy of a BIOS holds more
 than the ROM: what the bus floated where nothing is fitted below it, and what a BIOS
 run from shadow RAM wrote into its own copy as it started. Those change from one start

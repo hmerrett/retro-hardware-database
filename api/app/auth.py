@@ -193,6 +193,10 @@ VIEWER_PAGES = frozenset({"/for-sale", "/surveys"})
 # have seen are read by a viewer, and everything done to one is a POST (ADR-0043).
 VIEWER_PREFIXES = ("/surveys/",)
 
+# The end of the address an item's photographs are downloaded from, all of them in
+# one ZIP and without the watermark: never public, whichever page it hangs off.
+PHOTOS_ZIP = "/photos.zip"
+
 # A person's own account: their password, their sessions, their tokens. Anybody
 # signed in, whatever their role, and every method -- changing your own password is
 # a write a viewer is allowed.
@@ -291,15 +295,21 @@ def _public_page(path: str) -> bool:
     # page rather than here -- see project.html on what an order costs.
     if path == "/projects":
         return True
+    # An item's photographs in one ZIP are the files as kept, without the watermark,
+    # so the address is an administrator's even though it is a GET under a public
+    # page (photozip.py). Named here for each kind that has one: left to the rule
+    # below, it would have been public by merely existing.
     if path.startswith(("/computers/", "/parts/", "/projects/")):
-        return not (path.endswith(("/new", "/delete")) or "/edit" in path or "/label." in path)
+        return not (
+            path.endswith(("/new", "/delete", PHOTOS_ZIP)) or "/edit" in path or "/label." in path
+        )
     # A location's pages, and the list of them all, are let through the gate and
     # decide for themselves, as a file's do: who may see one is the Show locations
     # switch, and a visitor kept out is answered with the 404 a tag nothing has gets
     # rather than with the login, which would say there is something here to log in
     # for (ADR-0034). The forms stay the owner's, by the rule the item pages follow.
     if path == "/locations" or path.startswith("/locations/"):
-        return not (path.endswith("/new") or "/edit" in path)
+        return not (path.endswith(("/new", PHOTOS_ZIP)) or "/edit" in path)
     return False
 
 

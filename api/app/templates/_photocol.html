@@ -79,6 +79,17 @@
   <script defer src="/static/uploads.js?v={{ js_ver['uploads.js'] }}"></script>
   {% endif %}
 {% endmacro %}
+{#- Every photograph of it in one ZIP, without the watermark (MANUAL §10), in the
+    band because it is about the panel as a whole. The owner's alone: `zippable` is
+    only worked out for them, and the address is kept from everybody else by the
+    gate as well. Offered whenever the file would hold something, so an item
+    photographed only in its history, whose panel says No photograph yet, has it too. -#}
+{%- set download -%}
+  {%- if request.state.authed and zippable | default(false) -%}
+  <a class="btn sm" href="/{{ kind }}/{{ obj.asset_id }}/photos.zip" download
+     title="Every photograph of it in one ZIP file, as kept and without the watermark. Reference images are left out, and the photographs on its history are in a folder of their own.">{{ I.ico('download') }} {{ 'Download all' | ui }}</a>
+  {%- endif -%}
+{%- endset -%}
 {#- Each photograph is named for what it shows -- the item, and where it falls among
     the others -- and not for what pressing it does, which its role says already.
     "View this photo full size" on every one of them told a screen reader nothing
@@ -93,7 +104,7 @@
      against the border reads as cut off. Inside the panel's margin, the pictures
      and the buttons under them start from one edge. #}
   {% if images %}
-  {% call PN.panel('Photographs', images | length) %}
+  {% call PN.panel('Photographs', images | length, actions=download) %}
     {{ fetcherr() }}
     {{ refusals() }}
     <div class="photo-primary">
@@ -138,7 +149,7 @@
      picture read as a page still loading rather than as a thing nobody has
      photographed. The drawing is the one on the item's own gallery card, so
      arriving here from the card lands on the same picture it was clicked on. #}
-  {% call PN.panel('Photographs') %}
+  {% call PN.panel('Photographs', actions=download) %}
     {{ fetcherr() }}
     {{ refusals() }}
     <div class="nophoto">

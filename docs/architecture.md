@@ -267,6 +267,7 @@ deliberately dependency-free, so the rest can import downward without a cycle.
 | `filesdb.py` | files kept beside the register, what each is attached to, and the bytes on disk |
 | `photos.py` | watermarking, upload verification, reference photos, kept originals, crop/rotate |
 | `thumbs.py` | smaller copies of the photographs, made once and kept |
+| `photozip.py` | an item's photographs in one ZIP, as kept and without the watermark, for an administrator |
 | `enhance.py` | the one-touch tuneup: the automatic levels-and-colour fix a phone does |
 | `enrich.py` | fetching a photo for an item from its reference URL |
 | `labels.py` | what a label says and where on it that goes, for either surface: the two labels as Settings → Labels sets them up, every kind following its label's list, the stock deciding a label's shape, and a crowded label making room before it leaves anything off (ADR-0037, ADR-0039) |
@@ -308,6 +309,11 @@ breaking one turns CI red rather than merely being wrong.
   item pages, images and static files. Everything else — new and edit forms,
   delete confirmations, labels, `/api/*`, `/docs`, and every write — requires a
   login. The rule lives in `may` / `_public_page` in `auth.py`.
+- **A photograph leaves without the watermark only for an administrator.** The
+  files on disk are never marked, so `/photos.zip` under an item hands out exactly
+  what the mark is there to protect. `_public_page` names it beside the item pages
+  it hangs off, since a GET under one is public by default, and the route asks
+  again. *(enforced: `test_downloading_the_photographs.py`)*
   **Visitors must log in** takes the public pages away too, leaving the login,
   setup, the health check, the static files and the print agent's door.
 - **Permissions are asked for by name, never by role.** `can(principal,

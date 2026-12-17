@@ -1679,6 +1679,24 @@ served, and so are the ones on history entries; reference images are not. Set `R
 untouched. The originals on disk are never modified — the watermark is applied to
 a cached copy.
 
+**Downloading them all.** Logged in as an administrator, the Photographs panel of a
+computer, a part or a location has **Download all** at the right of its title. It
+gives you the item's photographs in one ZIP file named for its tag
+(`RH-0001-photos.zip`), without the watermark. They are the photographs as the
+register keeps them, so a crop, a rotation or a tune-up you made is in them. Each
+keeps the name it has on the site, which makes the default photo the one named for
+the tag alone.
+
+Reference images are left out (they aren't your photographs, and they aren't of
+this unit). The photographs on the item's history entries are in a `history` folder
+inside the ZIP, each named for the day of its entry (`2026-03-14-1.jpg`), so they
+sort in the order they were taken. The button is there whenever there is something
+to put in the file, so an item photographed only in its history has one too.
+
+Nobody else is shown it. A visitor who finds the address is sent to log in, and a
+viewer is refused, so a photograph without the watermark only leaves the register
+in the hands of somebody who could edit it.
+
 ### How big they are served
 
 You upload a photograph at whatever size your phone took it — several megabytes,
