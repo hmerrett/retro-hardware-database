@@ -61,6 +61,7 @@ from .. import (
     labels,
     locations,
     machinedb,
+    photozip,
     printing,
     projects,
     settings,
@@ -567,6 +568,8 @@ def gui_computer(
             "placeholder": entry.placeholder_for("computer"),
             "ref_marks": reference_marks("computers", aid),
             "tuned": tuned_photos("computers", aid),
+            # Asked only for whoever is offered the button (photozip).
+            "zippable": request.state.authed and photozip.zippable(db, "computers", aid),
             "card_steps": entry.CARD_STEPS,
             "build": bool(build),
             "imgerr": bool(imgerr),
@@ -907,6 +910,12 @@ async def gui_computer_photo_crop(
     form = await posted(request)
     _do_photo_crop(db, Computer, "computers", aid, form)
     return RedirectResponse(_safe_next(form.get("next") or f"/computers/{aid}"), status_code=303)
+
+
+@router.get("/computers/{aid}/photos.zip", include_in_schema=False)
+def gui_computer_photos_zip(aid: str, request: Request, db: Session = Depends(get_db)) -> Response:
+    """Its photographs, all of them, in one ZIP and without the watermark (photozip)."""
+    return photozip.download(db, request.state.authed, "computers", Computer, aid)
 
 
 @router.get("/computers/{aid}/label.png", include_in_schema=False)

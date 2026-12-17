@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3748 behaviours, from 101 files.*
+*3762 behaviours, from 102 files.*
 
 
 ## A barcode takes the room the words leave
@@ -2534,6 +2534,26 @@ Regenerate with:
   The Caddyfile is mounted rather than built in, so a change to it reaches nothing until Caddy reads it again, and `up` does not make it.
 - the reload reads the caddyfile that is there now  
   Through its directory, not as a file of its own.
+
+
+## Downloading the photographs
+
+*test_downloading_the_photographs.py — 14 behaviours*
+
+- an administrator gets the photographs in a zip named for the tag
+- the photographs are the files the register keeps without the watermark
+- a crop or a rotation made on the site is in them
+- each keeps its name so the default photo is named for the tag alone
+- reference images are left out
+- the history photographs are in a folder named for the day of their entry
+- the photographs go uncompressed since a jpeg would not get smaller
+- nothing in between keeps a copy
+- an administrator has download all in the photographs panel
+- an item with no photographs has no button
+- an item with only reference images has no button
+- an item photographed only in its history has one too
+- a visitor is not shown the button and is sent to log in
+- a viewer is not shown the button and is refused
 
 
 ## Drivedb

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from ..tree import load as load_tree
 from ..tree import put as put_inside
-from .. import entry, labels, locations
+from .. import entry, labels, locations, photozip
 from ..assets import (
     _do_photo_crop,
     _do_photo_revert,
@@ -216,6 +216,8 @@ def _page_ctx(request: Request, db: Session, loc: Location) -> dict[str, object]
         "placeholder": "placeholders/location.svg",
         "ref_marks": reference_marks(KIND, tag),
         "tuned": tuned_photos(KIND, tag),
+        # Asked only for whoever is offered the button (photozip).
+        "zippable": request.state.authed and photozip.zippable(db, KIND, tag),
         "log": _history(db, tag),
         "live_aid": tag,
         "live_v": _change_token(db, tag),
@@ -426,6 +428,12 @@ async def gui_location_photo_crop(
     form = await posted(request)
     _do_photo_crop(db, Location, KIND, aid, form)
     return RedirectResponse(_safe_next(form.get("next") or f"/locations/{aid}"), status_code=303)
+
+
+@router.get("/locations/{aid}/photos.zip", include_in_schema=False)
+def gui_location_photos_zip(aid: str, request: Request, db: Session = Depends(get_db)) -> Response:
+    """Its photographs, all of them, in one ZIP and without the watermark (photozip)."""
+    return photozip.download(db, request.state.authed, KIND, Location, aid)
 
 
 # --- labels ---------------------------------------------------------------------
