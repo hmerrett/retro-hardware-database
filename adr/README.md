@@ -144,8 +144,9 @@ future reader (or a returning maintainer) doesn't have to reverse-engineer it.
   [0057](0057-a-board-a-survey-verifies-is-marked-working.md),
   [0058](0058-a-surveys-topbench-score-is-the-machines.md),
   [0059](0059-a-survey-writes-what-a-part-says-about-itself.md),
-  [0061](0061-a-part-its-own-test-shows-working-is-marked-working.md) and
-  [0064](0064-a-rom-read-again-is-the-file-already-kept.md))
+  [0061](0061-a-part-its-own-test-shows-working-is-marked-working.md),
+  [0064](0064-a-rom-read-again-is-the-file-already-kept.md) and
+  [0065](0065-a-computer-whose-every-test-passed-is-marked-working.md))
 - [0044](0044-a-survey-asks-the-make-and-model-of-what-nobody-can-name.md) — A
   survey asks the make and model of what nobody can name — *Accepted* (amends
   [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md); amended by
@@ -196,7 +197,8 @@ future reader (or a returning maintainer) doesn't have to reverse-engineer it.
 - [0057](0057-a-board-a-survey-verifies-is-marked-working.md) — A board a survey
   verifies is marked Working — *Accepted* (amends
   [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md) and
-  [0055](0055-a-motherboard-whose-own-tests-pass-is-verified.md))
+  [0055](0055-a-motherboard-whose-own-tests-pass-is-verified.md); amended by
+  [0065](0065-a-computer-whose-every-test-passed-is-marked-working.md))
 - [0058](0058-a-surveys-topbench-score-is-the-machines.md) — A survey's TopBench
   score is the machine's — *Accepted* (amends
   [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md) and
@@ -211,8 +213,9 @@ future reader (or a returning maintainer) doesn't have to reverse-engineer it.
 - [0061](0061-a-part-its-own-test-shows-working-is-marked-working.md) — A part its
   own test shows working is marked Working — *Accepted* (amends
   [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md); amended by
-  [0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md) and
-  [0063](0063-the-floppy-test-is-the-machines-one-floppy-controllers.md))
+  [0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md),
+  [0063](0063-the-floppy-test-is-the-machines-one-floppy-controllers.md) and
+  [0065](0065-a-computer-whose-every-test-passed-is-marked-working.md))
 - [0062](0062-whatever-a-surveys-tests-show-working-has-the-blue-check.md) —
   Whatever a survey's tests show working has the blue check — *Accepted* (amends
   [0056](0056-verified-leaves-out-the-clocks-battery-and-is-a-blue-check.md) and
@@ -223,3 +226,8 @@ future reader (or a returning maintainer) doesn't have to reverse-engineer it.
 - [0064](0064-a-rom-read-again-is-the-file-already-kept.md) — A ROM read again is
   the file already kept — *Accepted* (amends
   [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md))
+- [0065](0065-a-computer-whose-every-test-passed-is-marked-working.md) — A
+  computer whose every test passed is marked Working — *Accepted* (amends
+  [0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md),
+  [0057](0057-a-board-a-survey-verifies-is-marked-working.md) and
+  [0061](0061-a-part-its-own-test-shows-working-is-marked-working.md))

@@ -1,6 +1,6 @@
 # 0057 — A board a survey verifies is marked Working
 
-**Status:** Accepted
+**Status:** Accepted — amended by [ADR-0065](0065-a-computer-whose-every-test-passed-is-marked-working.md)
 **Date:** 2026-11-29
 **Amends:** [ADR-0043](0043-a-survey-gives-everything-it-finds-one-of-three-answers.md) and [ADR-0055](0055-a-motherboard-whose-own-tests-pass-is-verified.md)
 

@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3733 behaviours, from 101 files.*
+*3748 behaviours, from 101 files.*
 
 
 ## A barcode takes the room the words leave
@@ -166,7 +166,7 @@ Regenerate with:
 
 ## A machine that reports itself
 
-*test_a_machine_that_reports_itself.py — 463 behaviours*
+*test_a_machine_that_reports_itself.py — 471 behaviours*
 
 
 **What it takes**
@@ -562,9 +562,26 @@ Regenerate with:
 - a failed test never writes faulty  
   A failure says where to look rather than what the machine is.
 - a run that was stopped part way marks nothing
-- a condition somebody chose is never changed
+- restored and working are left  
+  Restored says more than Working does.
+- every survey that passes every test does it  
+  Not only the first: somebody may have written Faulty on it in between, and what they wrote stands until the next survey that passes every test.
+- a survey filed late marks nothing  
+  Older than a survey in which a test failed, it is not the newest to decide.
+- one filed late after a newer pass marks nothing either  
+  The newer pass decided, and somebody has written Faulty since.
 - a failure never takes working away
-- a faulty machine that passes every test is pointed out
+- a faulty machine it marks is not pointed out  
+  It is no longer a difference: the condition has been changed.
+- the history says what a condition somebody chose was  
+  So that what it said is not lost, as a part's line keeps it (ADR-0061).
+- deleting the survey leaves the condition
+- a faulty 5150 whose floppy controller was repaired reads working  
+  RH-ZN79: an IBM 5150 written Faulty by hand, its board and its floppy controller cards of their own, surveyed after the controller's repair, every test passed.
+- a machine whose board is part of its record says so once  
+  Its board tests and every test passing both raise it (ADR-0057, ADR-0065).
+- a board surveyed on its own needs its own tests to leave faulty  
+  Every test passing marks a blank or Untested board Working, as before; from Faulty only its board tests raise it (ADR-0057), and without them it is pointed out.
 - the parts in the machine keep their condition  
   The tests are of the machine, and do not say which card each result belongs to.
 
@@ -636,8 +653,8 @@ Regenerate with:
 
 - a survey that verifies a board marks it working
 - so does one that verifies the board in a machine
-- restored working and a word outside the list are left  
-  Restored says more than Working does; a word typed before the list existed is somebody's, and nothing ranks it.
+- restored and working are left  
+  Restored says more than Working does.
 - every survey that verifies it does it  
   Not only the one that first verified it: somebody may have written Faulty on it in between.
 - a survey filed late marks nothing  
@@ -674,7 +691,7 @@ Regenerate with:
   A sound card is found and named, and nothing tests it.
 - a chosen condition below working is raised  
   As a verified board's is: the newest test is the part's newest word.
-- restored and words the rule does not know are left
+- restored is left
 - every survey that passes it raises it again
 - the history says what condition it raised
 - a later failure leaves the condition and is pointed out  
@@ -4161,7 +4178,7 @@ Regenerate with:
 
 ## Migrations
 
-*test_migrations.py — 56 behaviours*
+*test_migrations.py — 63 behaviours*
 
 - upgrade head on empty database  
   A fresh database migrates cleanly to head.
@@ -4256,6 +4273,17 @@ Regenerate with:
   The floppy test was that card's (ADR-0061), wherever it is kept.
 - 0058 passes over a survey taken before the controller was fitted
 - 0058 can be downgraded and upgraded again
+- 0059 marks a computer whose newest survey passed every test working  
+  RH-ZN79's case, by ADR-0065's rule: Faulty, written by hand, and the newest survey of it passed every test.
+- 0059 writes a line of its own where the surveys is not there
+- 0059 leaves a computer whose newest survey failed a test  
+  An older pass is not the newest survey to decide, and a failure never writes Faulty or takes Working away.
+- 0059 raises every condition but working and restored
+- 0059 leaves a condition changed since the survey  
+  Changed by hand after the survey, it is the owner's latest word, which a survey filed then would have left standing.
+- 0059 leaves a computer disposed of
+- 0059 can be downgraded and upgraded again  
+  Down, the conditions it raised are left: what they were is kept nowhere.
 
 
 ## Model pages
