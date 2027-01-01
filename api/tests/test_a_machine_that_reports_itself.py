@@ -1213,6 +1213,49 @@ class TestSerialNumbersAndAddresses:
         assert seen.status_code == 200, seen.text
         assert "QX123" in seen.text and MAC in seen.text
 
+    @pytest.mark.parametrize("how", ["OUT", "NEW", None])
+    def test_a_number_read_twice_in_one_survey_is_recorded_once(self, client, computer, how):
+        """One disk answering at both addresses on its cable."""
+        made = survey(
+            client,
+            TAG=computer()["asset_id"],
+            DISK1_MODEL="QUANTUM LPS270A",
+            DISK1_SERIAL="QX123",
+            DISK1_ANSWER=how,
+            DISK2_MODEL="QUANTUM LPS270A",
+            DISK2_SERIAL="QX123",
+            DISK2_ANSWER=how,
+        )
+        assert finding(made, "DISK1")["identifier"] == "QX123"
+        assert finding(made, "DISK1")["part"] == finding(made, "DISK2")["part"]
+
+    def test_a_number_read_twice_is_recorded_once_while_the_machine_is_not_known(self, client):
+        made = survey(client, DISK1_SERIAL="QX123", DISK2_SERIAL="QX123")
+        assert made["waiting"] == "machine"
+
+    def test_a_serial_number_of_question_marks_is_not_one(self, client, computer):
+        """What an empty connector read as on a real machine: two disks of noise."""
+        machine = computer()
+        noise = {
+            f"DISK{n}_{key}": value
+            for n in (1, 2)
+            for key, value in (
+                ("MODEL", "?" * 40),
+                ("SERIAL", "?" * 20),
+                ("KB", "1689036896"),
+                ("CHS", "60652/236/236"),
+                ("TYPE", "ATA"),
+            )
+        }
+        survey(client, TAG=machine["asset_id"], DISK1_ANSWER="OUT", DISK2_ANSWER="OUT", **noise)
+        assert "????" not in client.get("/surveys/seen").text
+        again = survey(client, TAG=machine["asset_id"], **noise)
+        for thing in ("DISK1", "DISK2"):
+            assert finding(again, thing)["answer"] == "out"
+            assert finding(again, thing)["identifier"] == ""
+            assert finding(again, thing)["name"] == "Hard disk 60652/236/236"
+        assert again["waiting"] is None
+
     def test_a_disk_left_out_stays_left_out_until_its_answer_is_changed(self, client, computer):
         machine = computer()
         first = survey(client, TAG=machine["asset_id"], DISK1_ANSWER="OUT", **DISK)

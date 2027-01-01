@@ -16,7 +16,7 @@ Regenerate with:
 
 
 
-*3762 behaviours, from 102 files.*
+*3767 behaviours, from 102 files.*
 
 
 ## A barcode takes the room the words leave
@@ -166,7 +166,7 @@ Regenerate with:
 
 ## A machine that reports itself
 
-*test_a_machine_that_reports_itself.py — 471 behaviours*
+*test_a_machine_that_reports_itself.py — 474 behaviours*
 
 
 **What it takes**
@@ -353,6 +353,11 @@ Regenerate with:
 **Serial numbers and addresses**
 
 - every serial number and address is recorded whatever its answer
+- a number read twice in one survey is recorded once  
+  One disk answering at both addresses on its cable.
+- a number read twice is recorded once while the machine is not known
+- a serial number of question marks is not one  
+  What an empty connector read as on a real machine: two disks of noise.
 - a disk left out stays left out until its answer is changed
 - a part of its own carries its serial number
 - a network card carries its address
@@ -6372,7 +6377,7 @@ Regenerate with:
 
 ## The survey agent
 
-*test_the_survey_agent.py — 28 behaviours*
+*test_the_survey_agent.py — 30 behaviours*
 
 - a question is answered beside it  
   The machine asks before it tests anything, so that a machine the register knows is named on its screen and nothing is asked of whoever is there.
@@ -6405,6 +6410,8 @@ Regenerate with:
   The machine waits for a receipt; one that never came would leave whoever is at it watching a screen that will not change.
 - a report it could not deliver stays and is tried again  
   An agent with no register to talk to is not an error: the report waits in its folder until it can be sent.
+- a report the register fails on holds nothing else up
+- a report the register fails on is tried again less and less often
 - every name it writes fits eight characters and three  
   So a DOS machine can read every file the agent writes.
 - a wrong key stops rather than retrying for ever  

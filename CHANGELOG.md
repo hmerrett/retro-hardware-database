@@ -16,6 +16,18 @@ need a hand is written under the release that needs it.
 
 ## Unreleased
 
+**A survey that read the same serial number twice is filed.** The register failed on
+one, with a server error each time it was sent, so the survey never arrived. It
+happened with a machine whose empty disk connector was read as two disks, both with a
+serial number of `????????????????????`. A serial number or a model of nothing but
+question marks now counts as none, and any other number read twice is recorded once.
+
+**One survey the register fails on no longer holds up the rest.** The survey agent
+stopped at the first report that failed, so every report behind it waited and a
+machine's question could take two minutes to be answered. It now leaves that one to be
+tried again and carries on. To get this, copy the new `tools/survey_agent.py` to
+where the agent runs and restart it.
+
 **An item's photographs download in one ZIP, without the watermark.** Logged in as an
 administrator, the Photographs panel of a computer, a part or a location has **Download
 all** at the right of its title. It gives you `RH-0001-photos.zip`, holding the
