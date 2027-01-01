@@ -4333,6 +4333,10 @@ It watches that folder and every folder inside it.
   `.WHY` beside it saying why. Its receipt says so too, so the machine waiting for
   one is not left waiting. One it could not deliver stays where it is and is
   tried again.
+- **A file the register fails on**, as against one it refuses, stays where it is
+  too. It is tried again after a few seconds, then less and less often, down to
+  every two minutes, or at once if the file changes. Nothing else waits for it: the
+  other machines' questions and reports carry on.
 
 Every name it writes fits in eight characters and three, so a DOS machine can
 read it. A report carried on a floppy from a machine with no network can be
@@ -4681,6 +4685,13 @@ Plug and Play card's serial number and a monitor's. Each survey
 that reads it again moves where and when it was last seen. So a thing is only
 ever new once: a disk left out is known the next time, wherever it turns up,
 and stays left out until you change its answer.
+
+A number read twice in one survey, as when one disk answers at both addresses on
+its cable, is recorded once. A serial number that is nothing but question marks is
+not one: it is what a survey program prints for bytes that are not text, such as the
+noise from a connector with no disk on it. It is not recorded, and the disk is
+treated as [one with no serial number](#a-part-of-its-own). A model that is
+nothing but question marks is ignored the same way.
 
 - **A part of its own** carries its serial number as its **Serial number**, and
   a network card its address as its **Ethernet address**.

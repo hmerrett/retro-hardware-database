@@ -160,7 +160,18 @@ def said(value: str | None) -> str:
     text = " ".join((value or "").split())
     if not text or text.lower() in PLACEHOLDERS or set(text) <= set("0 F"):
         return ""
+    # What a survey program prints for bytes that are not text: an interface with no
+    # disk on it reads as noise, and noise is not a serial number.
+    if set(text) <= set("? "):
+        return ""
     return text
+
+
+def _disk_model(keys: Mapping[str, str], thing: str) -> str:
+    """What a disk or a drive calls itself, or "" where that is only the question marks
+    a survey program prints for bytes that are not text."""
+    text = keys.get(f"{thing}_MODEL", "").strip()
+    return "" if set(text) <= set("? ") else text
 
 
 def _int(value: str | None) -> int | None:
@@ -550,7 +561,7 @@ def _rows_to_add(
         if kind == FLOPPY:
             out.append(_drive("floppy", bay, size))
         elif kind in _DRIVE_ROWS:
-            model = keys.get(f"{f['thing']}_MODEL", "").strip()
+            model = _disk_model(keys, f["thing"])
             kb = _int(keys.get(f"{f['thing']}_KB")) if kind == CARD else None
             out.append(
                 _drive(_DRIVE_ROWS[kind][0], size=entry.fmt_kb(kb) if kb else "", model=model)
@@ -964,7 +975,7 @@ def findings(
         )
 
     for n in _numbers(keys, "DISK"):
-        model = keys.get(f"DISK{n}_MODEL", "").strip()
+        model = _disk_model(keys, f"DISK{n}")
         serial = said(keys.get(f"DISK{n}_SERIAL"))
         kind = keys.get(f"DISK{n}_TYPE", "").strip().upper() or ("ATA" if serial else "BIOS")
         if kind in _DRIVE_TYPES:
@@ -1375,12 +1386,10 @@ def name_of(keys: Mapping[str, str], f: Finding, texts: Mapping[str, list[str]])
     if kind == "board":
         return _board_name(keys, texts)
     if kind == "disk":
-        return keys.get(f"{f['thing']}_MODEL", "").strip()
+        return _disk_model(keys, f["thing"])
     if kind == "drive":
         # A CD-ROM drive or a card by its own model; a floppy drive cannot say.
-        return (
-            "" if f["thing"].startswith("FLOPPY") else keys.get(f"{f['thing']}_MODEL", "").strip()
-        )
+        return "" if f["thing"].startswith("FLOPPY") else _disk_model(keys, f["thing"])
     if kind == "nic":
         on_pci = nic_pci(keys)
         if on_pci is not None and pciids.known(on_pci[1], on_pci[2]):
@@ -2401,7 +2410,7 @@ def _fill_part(
     elif (
         f["kind"] in ("disk", "drive")
         and not (part.model or "").strip()
-        and (own := keys.get(f"{f['thing']}_MODEL", "").strip())
+        and (own := _disk_model(keys, f["thing"]))
     ):
         part.model = own[:255]
         words.append(_PART_WORDS["model"])
@@ -3662,6 +3671,9 @@ def _record_seen(db: Session, s: Survey, found: list[Finding], machine: str | No
         if row is None:
             row = SurveySeen(kind=kind, value=value[:128], first_seen=s.taken, last_seen=s.taken)
             db.add(row)
+            # The session does not flush before a query, and one survey can read a
+            # number twice: one disk answering at both addresses on its cable.
+            db.flush()
         if answer is not None:
             row.answer, row.asset_id = answer, owner
         if s.taken >= row.last_seen or row.last_survey is None:

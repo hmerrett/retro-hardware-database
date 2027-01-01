@@ -107,6 +107,16 @@ class Undelivered(RuntimeError):
     stays where it is and is tried again."""
 
 
+class Failed(RuntimeError):
+    """The register was reached, and failed on this one thing. It stays where it is
+    and is tried again, and nothing else waits for it."""
+
+
+# What a proxy answers when the register behind it is away, which is the register
+# being out of reach rather than failing on what it was sent.
+AWAY = {502, 503, 504}
+
+
 class Server:
     """The register, as this agent talks to it: two requests and a bearer key."""
 
@@ -127,7 +137,7 @@ class Server:
         except (urllib.error.URLError, OSError) as e:
             raise Undelivered(f"cannot reach {self.base}: {e}") from e
 
-    def _refused_key(self, status: int) -> None:
+    def _stop_unless_taken(self, status: int) -> None:
         if status == 401:
             log.error(
                 "the register does not recognise this agent's key -- check "
@@ -138,6 +148,8 @@ class Server:
             # Its rate limiter, which counts wrong keys: almost always the tail of
             # an earlier mistake rather than anything this attempt did.
             raise Undelivered("the register is rate-limiting this address; it clears in 5 minutes")
+        if status in AWAY:
+            raise Undelivered(f"{self.base} answered {status}: the register is not running")
 
     def ask(self, question: bytes, roms: Sequence[Path] = ()) -> str:
         """The register's answer to a machine's question. The ROM copies the question
@@ -150,9 +162,9 @@ class Server:
         else:
             body, content_type = question, "text/plain"
         status, body = self._open("/api/survey/agent/ask", body, content_type)
-        self._refused_key(status)
+        self._stop_unless_taken(status)
         if status != 200:
-            raise Undelivered(f"the question was answered {status}: {body[:200]!r}")
+            raise Failed(f"the question was answered {status}: {body[:200]!r}")
         return body.decode("utf-8", "replace")
 
     def send(
@@ -164,11 +176,11 @@ class Server:
         parts += [("roms", rom.name, rom.read_bytes()) for rom in roms]
         body, content_type = multipart({"taken": taken}, parts)
         status, answer = self._open("/api/survey/agent/surveys", body, content_type)
-        self._refused_key(status)
+        self._stop_unless_taken(status)
         if status == 422:
             return False, {"reason": _detail(answer)}
         if status != 200:
-            raise Undelivered(f"the report was answered {status}: {answer[:200]!r}")
+            raise Failed(f"the report was answered {status}: {answer[:200]!r}")
         got = json.loads(answer)
         return True, got if isinstance(got, dict) else {}
 
@@ -331,6 +343,9 @@ class Watch:
         self.since: dict[Path, tuple[tuple[int, int], float]] = {}
         self.answered: dict[Path, tuple[int, int]] = {}
         self.not_reports: dict[Path, tuple[int, int]] = {}
+        # What the register failed on: as it was then, when to try it again, and how
+        # long to wait the time after that.
+        self.failed: dict[Path, tuple[tuple[int, int], float, float]] = {}
 
     def files(self) -> list[Path]:
         out: list[Path] = []
@@ -350,10 +365,22 @@ class Watch:
             self.since[path] = held
         return now - held[1], held[1]
 
+    def waiting(self, path: Path, signature: tuple[int, int]) -> bool:
+        """Whether the register failed on this file as it stands, too recently to try
+        it again. One that has changed since is a different file."""
+        held = self.failed.get(path)
+        return held is not None and held[0] == signature and time.time() < held[1]
+
+    def put_off(self, path: Path, signature: tuple[int, int], why: Failed) -> None:
+        held = self.failed.get(path)
+        wait = held[2] if held is not None and held[0] == signature else BACKOFF_START
+        self.failed[path] = (signature, time.time() + wait, min(wait * 2, BACKOFF_MAX))
+        log.warning("%s: %s; trying it again in %gs", path.relative_to(self.root), why, wait)
+
     def done_looking(self, present: list[Path]) -> None:
         self.first = False
         keep = set(present)
-        for memo in (self.since, self.answered, self.not_reports):
+        for memo in (self.since, self.answered, self.not_reports, self.failed):
             for gone in [p for p in memo if p not in keep]:
                 del memo[gone]
 
@@ -373,9 +400,14 @@ def answer_questions(server: Server, watch: Watch, files: list[Path]) -> int:
                 continue
             if watch.answered.get(path) == signature and reply.exists():
                 continue
+            if watch.waiting(path, signature):
+                continue
             question = path.read_bytes()[:65536]
             answer = server.ask(question, roms_named(path, sections(decode(question)) or []))
         except FileNotFoundError:
+            continue
+        except Failed as exc:
+            watch.put_off(path, signature, exc)
             continue
         write_dos(reply, answer)
         watch.answered[path] = signature
@@ -397,6 +429,8 @@ def send_reports(server: Server, watch: Watch, files: list[Path]) -> int:
             signature = (st.st_size, st.st_mtime_ns)
             if quiet < SETTLE_REPORT or watch.not_reports.get(path) == signature:
                 continue
+            if watch.waiting(path, signature):
+                continue
             if st.st_size > MOST_REPORT:
                 watch.not_reports[path] = signature
                 continue
@@ -410,7 +444,11 @@ def send_reports(server: Server, watch: Watch, files: list[Path]) -> int:
         if soaking(found) and quiet < SETTLE_SOAK:
             continue
         roms = roms_named(path, found)
-        ok, answer = server.send(path, raw, roms, when_taken(st.st_mtime, first_seen))
+        try:
+            ok, answer = server.send(path, raw, roms, when_taken(st.st_mtime, first_seen))
+        except Failed as exc:
+            watch.put_off(path, signature, exc)
+            continue
         name = path.relative_to(watch.root)
         if ok:
             # Moved before the receipt is written: a report that has reached the
@@ -487,7 +525,7 @@ def check(server: Server, args: argparse.Namespace) -> int:
         log.error("`systemctl show survey-agent -p Environment` -- an edited unit file is")
         log.error("not read until `systemctl daemon-reload`, so a fixed key can sit unused.")
         return EX_CONFIG
-    except Undelivered as exc:
+    except (Undelivered, Failed) as exc:
         log.error("could not ask: %s", exc)
         return 1
     log.info("the key works.")

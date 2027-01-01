@@ -319,6 +319,65 @@ def test_a_report_it_could_not_deliver_stays_and_is_tried_again(agent, served, f
     assert len(surveys(client)) == 1
 
 
+@pytest.fixture
+def failing(agent, monkeypatch):
+    """A register that answers a server error to anything with BAD in it, and a count
+    of how often it was asked about one."""
+    real, tries = agent.Server._open, []
+
+    def fails(self, path, body, content_type):
+        if b"BAD" in body:
+            tries.append(path)
+            return 500, b"Internal Server Error"
+        return real(self, path, body, content_type)
+
+    monkeypatch.setattr(agent.Server, "_open", fails)
+    return tries
+
+
+def test_a_report_the_register_fails_on_holds_nothing_else_up(
+    agent, served, folder, client, failing
+):
+    leave(folder, "A.ASK", "[RHDB]\nDISK1_SERIAL=BAD\n")
+    leave(folder, "B.ASK", "[RHDB]\nDISK1_SERIAL=QX123\n")
+    leave(folder, "RH0001.TXT", report("DISK1_SERIAL=BAD"))
+    leave(folder, "RH0002.TXT", report())
+    assert run(agent, served, folder) == 0
+    assert (folder / "B.ANS").exists() and not (folder / "A.ANS").exists()
+    assert (folder / "SENT" / "RH0002.TXT").exists()
+    assert (folder / "RH0001.TXT").exists() and not (folder / "REFUSED").exists()
+    assert len(surveys(client)) == 1
+
+
+def test_a_report_the_register_fails_on_is_tried_again_less_and_less_often(
+    agent, served, folder, failing, monkeypatch
+):
+    now = [time.time()]
+    monkeypatch.setattr(agent.time, "time", lambda: now[0])
+    path = leave(folder, "RH0001.TXT", report("DISK1_SERIAL=BAD"))
+    server, watch = agent.Server(served, "key-one"), agent.Watch(folder)
+
+    def tries_after(seconds):
+        now[0] += seconds
+        before = len(failing)
+        agent.one_pass(server, watch)
+        return len(failing) - before
+
+    assert tries_after(0) == 1
+    assert tries_after(2) == 0
+    assert tries_after(4) == 1
+    assert tries_after(6) == 0
+    assert tries_after(5) == 1
+    for _ in range(8):
+        tries_after(121)
+    assert tries_after(121) == 1, "never less often than every two minutes"
+    # Written again, so it is a different report, and it is read as one.
+    path.write_bytes(path.read_bytes().replace(b"BAD", b"GOOD"))
+    tries_after(0)
+    tries_after(11)
+    assert (folder / "SENT" / "RH0001.TXT").exists()
+
+
 def test_every_name_it_writes_fits_eight_characters_and_three(agent, served, folder):
     """So a DOS machine can read every file the agent writes."""
     leave(folder, "M1.ASK", "[RHDB]\nDISK1_SERIAL=QX123\n")
