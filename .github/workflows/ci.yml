@@ -72,9 +72,15 @@ jobs:
       # bought. The tool server's lock is audited too, as its image is published
       # beside the app's (ADR-0041). If it ever blocks unrelated work, bump the
       # offending pin -- or move this to a scheduled run.
+      #
+      # One advisory is accepted, in the app's half alone: CVE-2026-137940, a crash in
+      # Pillow's ImageMath division, which has no fixed release (every version to
+      # 13.0.0) and which nothing here calls. Take the exception out when Pillow
+      # publishes a fix, and do not start using ImageMath while it stands.
       - name: Audit dependencies
         run: |
           uv export --project api --frozen --no-dev --no-emit-project \
-            | uv run --project api pip-audit --requirement /dev/stdin
+            | uv run --project api pip-audit --requirement /dev/stdin \
+              --ignore-vuln CVE-2026-137940
           uv export --project mcp --frozen --no-dev --no-emit-project \
             | uv run --project api pip-audit --requirement /dev/stdin
